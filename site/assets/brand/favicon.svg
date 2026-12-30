@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" shape-rendering="crispEdges" role="img" aria-label="Goxira monochrome mark"><style>svg{color:#16181C}@media(prefers-color-scheme:dark){svg{color:#EAE6DE}}</style>
+  <rect x="12" y="2" width="2" height="2" fill="currentColor"/>
+  <rect x="18" y="2" width="2" height="2" fill="currentColor"/>
+  <rect x="10" y="4" width="12" height="2" fill="currentColor"/>
+  <rect x="6" y="6" width="18" height="2" fill="currentColor"/>
+  <rect x="4" y="8" width="8" height="2" fill="currentColor"/>
+  <rect x="12" y="8" width="2" height="2" fill="#B83B2A"/>
+  <rect x="14" y="8" width="8" height="2" fill="currentColor"/>
+  <rect x="24" y="8" width="2" height="2" fill="currentColor"/>
+  <rect x="4" y="10" width="20" height="2" fill="currentColor"/>
+  <rect x="6" y="12" width="14" height="2" fill="currentColor"/>
+  <rect x="22" y="12" width="4" height="2" fill="currentColor"/>
+  <rect x="10" y="14" width="12" height="2" fill="currentColor"/>
+  <rect x="8" y="16" width="14" height="2" fill="currentColor"/>
+  <rect x="24" y="16" width="2" height="2" fill="currentColor"/>
+  <rect x="6" y="18" width="18" height="2" fill="currentColor"/>
+  <rect x="6" y="20" width="16" height="2" fill="currentColor"/>
+  <rect x="24" y="20" width="2" height="2" fill="currentColor"/>
+  <rect x="6" y="22" width="16" height="2" fill="currentColor"/>
+  <rect x="26" y="22" width="2" height="2" fill="currentColor"/>
+  <rect x="8" y="24" width="20" height="2" fill="currentColor"/>
+  <rect x="6" y="26" width="20" height="2" fill="currentColor"/>
+  <rect x="6" y="28" width="6" height="2" fill="currentColor"/>
+  <rect x="18" y="28" width="6" height="2" fill="currentColor"/>
+</svg>

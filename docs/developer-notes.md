@@ -14,9 +14,10 @@ Goxira teaches Go to people who know the rules but rarely play. The goal is that
 
 ## Design system
 
-"The Quiet Grid" is being brought in over five phases. The spec is `docs/design-system/CLAUDE_HANDOFF.md`, and `/design-system/` on the site shows it live. Phases 1 and 2 are done: fonts, tokens, theme toggle, assets and the reference page.
+"The Quiet Grid" is being brought in over five phases. The spec is `docs/design-system/CLAUDE_HANDOFF.md`, and `/design-system/` on the site shows it live. Phases 1 to 3 are done: fonts, tokens, theme toggle, assets, the reference page, and the header, tabs and home pages. The playing board is still drawn the old way until phase 4.
 
-- `site/tokens.css` and `site/components.css` are the handoff's files, unchanged.
+- `site/tokens.css` and `site/components.css` are the handoff's files. The only change is `--ink-muted`, darkened in light mode and lightened in dark mode so small text reaches 4.5:1. Page-specific overrides are in `index.html`.
+- Study, Board and Profile are views of one page, chosen by the `#` in the address.
 - Fonts are served from `site/fonts/`, not Google, because of the outside-services rule above.
 - Text on the reference page is sample text. Do not copy its koan, problem number or engine figures into the app.
 
@@ -34,7 +35,7 @@ Work on a branch and open a pull request, so Netlify can build a preview. On the
 
 ## Next
 
-1. Redesign, phases 3 to 5: shell and home, board, Pavilion
+1. Redesign, phases 4 and 5: board, Pavilion
 2. Stage 2, Survive: connecting, cutting, two eyes, false eyes
 3. Stage 3, Finish a game: territory, when to pass, counting
 4. Later: 13×13, then 19×19

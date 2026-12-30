@@ -15,7 +15,7 @@
   /* --- Ink / Typography Palette --- */
   --ink-primary: #16181C;       /* Primary body & headings (WCAG AAA on #F5F2EB: 15.8:1) */
   --ink-secondary: #4A4E54;     /* Supporting copy, subtitles (WCAG AA: 7.4:1) */
-  --ink-muted: #70747A;         /* Metadata, coordinates, captions (WCAG AA: 4.55:1) */
+  --ink-muted: #686C72;         /* Metadata, coordinates, captions (WCAG AA: 4.72:1 on canvas) */
   --ink-inverse: #F5F2EB;       /* Text on dark primary buttons */
 
   /* --- Structural Borders (Hairlines replace card shadows) --- */
@@ -119,7 +119,7 @@
 
   --ink-primary: #EAE6DE;       /* Clamshell off-white (14.4:1 on #12151A) */
   --ink-secondary: #A6ACB5;     /* Calm neutral grey (7.6:1) */
-  --ink-muted: #7C838E;         /* Metadata & coordinates (4.7:1) */
+  --ink-muted: #868D98;         /* Metadata & coordinates (5.47:1 on canvas, 5.11:1 on surface) */
   --ink-inverse: #12151A;       /* Dark obsidian ink on kaya button */
 
   --border-hairline: #272D37;   /* Architectural dark 1px rule */

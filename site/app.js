@@ -140,17 +140,8 @@ function draw() {
   $('board').innerHTML = h;
 }
 const show = (b, o = {}) => { V = { b, last: -1, ring: [], mark: [], warn: false, dead: [], who: null, ...o }; draw(); };
-/* The coach: a Go stone with a face. */
-function stone(cx, cy, r, mood) {
-  const e = r * .3, y = cy - r * .1, w = r * .17;
-  const eye = s => mood === 'glad' ? `<path d="M${cx + s * e - w} ${y + w * .4}q${w} ${-w * 1.7} ${2 * w} 0" fill="none" stroke="#fff" stroke-width="${r * .07}" stroke-linecap="round"/>`
-    : `<circle cx="${cx + s * e}" cy="${y}" r="${w}" fill="#fff"/><circle cx="${cx + s * e + (mood === 'think' ? w * .35 : 0)}" cy="${y + (mood === 'think' ? -w * .35 : mood === 'oops' ? w * .3 : 0)}" r="${w * .52}" fill="#15110d"/>`;
-  const m = mood === 'oops' ? `<path d="M${cx - r * .14} ${cy + r * .4}q${r * .14} ${-r * .13} ${r * .28} 0" fill="none" stroke="#fff" stroke-width="${r * .06}" stroke-linecap="round"/>`
-    : mood === 'glad' ? `<path d="M${cx - r * .22} ${cy + r * .22}h${r * .44}a${r * .22} ${r * .22} 0 0 1 ${-r * .44} 0z" fill="#ff8a73"/>` : `<path d="M${cx - r * .16} ${cy + r * .28}q${r * .16} ${r * .15} ${r * .32} 0" fill="none" stroke="#fff" stroke-width="${r * .06}" stroke-linecap="round"/>`;
-  return `<ellipse cx="${cx + r * .08}" cy="${cy + r * .86}" rx="${r * .98}" ry="${r * .26}" fill="#000" opacity=".25"/><ellipse cx="${cx - r * .36}" cy="${cy + r * .9}" rx="${r * .24}" ry="${r * .13}" fill="#090807"/><ellipse cx="${cx + r * .36}" cy="${cy + r * .9}" rx="${r * .24}" ry="${r * .13}" fill="#090807"/><ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r * .92}" fill="url(#kb)"/>` + eye(-1) + eye(1) + m;
-}
-const say = (t, mood = 'calm') => { $('say').textContent = t; $('face').innerHTML = stone(50, 48, 42, mood); };
-function acts(...list) { $('acts').replaceChildren(...list.map(([t, f, main]) => { const b = document.createElement('button'); b.textContent = t; b.className = main ? 'go' : ''; b.onclick = f; return b; })); }
+const say = (t, mood = 'calm') => { $('say').textContent = t; $('note').dataset.mood = mood; };
+function acts(...list) { $('acts').replaceChildren(...list.map(([t, f, main]) => { const b = document.createElement('button'); b.textContent = t; b.type = 'button'; b.className = 'gx-btn ' + (main ? 'gx-btn-primary' : 'gx-btn-secondary'); b.onclick = f; return b; })); }
 
 /* ---- Showing what a move leads to ---- */
 let tok = 0;
@@ -370,7 +361,7 @@ function today() {
   q.push(...(n ? learn(n) : weakest().map(id => ({ t: 'puz', id, ph: 1 }))), { t: 'game', ph: 2 });
   begin({ kind: 'day', i: 0, q });
 }
-function begin(r) { run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; scrollTo(0, 0); next(); }
+function begin(r) { run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
 function next() {
   const s = run.q[run.i], full = run.kind === 'day';
   $('phase').hidden = !full; if (full) $('phase').innerHTML = PH.map((p, i) => `<span class="${s ? i <= s.ph ? 'on' : '' : 'on'}">${p}</span>`).join('');
@@ -392,39 +383,68 @@ function done() {
   say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]);
   run = null; keepRun();
 }
-function leave() { tok++; tap = null; $('work').hidden = true; $('home').hidden = false; home(); scrollTo(0, 0); }
+function leave() { tok++; tap = null; $('work').hidden = true; $('home').hidden = false; document.body.classList.remove('working'); view(); home(); scrollTo(0, 0); }
 
 /* ---- Home ---- */
 function syncText() {
   $('sync').textContent = { cloud: 'Your progress is saved with your Claude account, so it follows you to any browser where you open this page signed in.', code: 'Your progress is saved in this browser and synced to every device that uses your code.', local: 'Your progress is saved in this browser only.', stuck: 'Your progress is saved in this browser. Syncing it did not work just now, and the page tries again after your next move.', none: 'This browser is not letting the page save. Copy a backup before you close it.' }[sync];
 }
+/* The diagram beside today's idea, drawn to the design system's board standard. */
+const FIG = { lib: 'A lone stone has four liberties, marked here', cap: 'White has one liberty left', esc: 'The black stone is in atari', dbl: 'One black move attacks two groups', lad: 'Can the ringed stone be chased to the edge?', net: 'Can the ringed stone be caught from a distance?' };
+function figure(i) {
+  const st = i.steps?.[0], q = st ? null : PROB.find(p => p.k === i.k); if (!st && !q) return;
+  const b = st ? st.b : Uint8Array.from(q.b, Number), t = st ? at(st.t) : q.t;
+  $('figure').innerHTML = goban(b, { ring: t >= 0 && i.k !== 'lib' ? [t] : [], mark: i.k === 'lib' ? G.group(b, t).l : [] });
+  $('figcap').textContent = `Figure ${IDEAS.indexOf(i) + 1}. ${FIG[i.k]}.`;
+}
+function goban(b, { ring = [], mark = [] } = {}) {
+  const X = p => 34 + (p % 9) * 36, Y = p => 34 + ((p / 9) | 0) * 36; let h = '<rect x="14" y="14" width="328" height="328" fill="var(--goban-wood)" stroke="var(--goban-wood-edge)"/>';
+  for (let i = 0; i < 9; i++) { const c = 34 + i * 36; h += `<path d="M34 ${c}H322M${c} 34V322" stroke="var(--goban-grid)" stroke-width=".9" stroke-linecap="square"/><text x="${c}" y="9" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="6" y="${c + 3}" text-anchor="middle">${9 - i}</text>`; }
+  for (const p of [20, 24, 40, 56, 60]) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="2.6" fill="var(--goban-grid)"/>`;
+  b.forEach((c, p) => { if (c) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="15.5" fill="var(--stone-${c === B ? 'black' : 'white'})" stroke="var(--stone-${c === B ? 'black' : 'white'}-rim)"/>`; });
+  for (const p of ring) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="6" fill="none" stroke="var(--fig-ring)" stroke-width="1.8"/>`;
+  for (const p of mark) h += `<rect x="${X(p) - 5}" y="${Y(p) - 5}" width="10" height="10" fill="var(--fig-mark)"/>`;
+  return `<svg viewBox="0 0 356 356" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
+}
+function stats() {
+  const f = fullGames(), a = atariGames(), w = l => l.filter(g => g.win).length, ok = S.tries.filter(t => t.ok).length;
+  $('stats').replaceChildren(...[['Sessions finished', S.days.length ? plural(S.days.length, 'day') : 'None yet'], ['Ideas learned', `${Object.keys(S.ideas).length} of ${IDEAS.length}`], ['Problems right first time', S.tries.length ? `${ok} of ${S.tries.length}` : 'None yet'], ['Atari Go', a.length ? `Level ${level()}, ${w(a)} of ${a.length} won` : 'Not played yet'], ['Full 9×9 games', f.length ? `Level ${fullLevel()}, ${w(f)} of ${f.length} won` : 'Not played yet']].flatMap(([k, v]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = k; d.textContent = v; d.className = 'gx-num'; return [t, d]; }));
+}
+/* Study, Board and Profile are views of one page, named in the address after the #. */
+const VIEWS = ['study', 'board', 'profile'];
+function view() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'study';
+  for (const x of VIEWS) $('view-' + x).hidden = x !== v;
+  for (const l of document.querySelectorAll('[data-view]')) l.dataset.view === v ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
+  $('notice').hidden = true; confirmTwice = false;
+}
 function home() {
   const n = nextIdea(), d = due().length, l = level(), w = wins(), did = S.days.includes(day()), stage = !n && w >= 3;
-  $('today').textContent = run ? 'Continue where you left off' : did ? 'Another session' : "Today's session";
-  $('hello').textContent = run ? 'You are partway through. Pick it up from the same spot.' : stage ? 'You have finished the Capture stage. The next stage, Survive, is still being built, so keep your eye in here.' : !S.games.length && !S.tries.length ? 'Ten minutes a day: one idea, one quick game, and one mistake worth keeping. Start with liberties.' : `${d ? `${plural(d, 'review')}, then ` : ''}${n ? `today's idea is ${n.name.toLowerCase()}` : 'a mix of what you find hardest'}, then one game.`.replace(/^./, c => c.toUpperCase());
-  $('ideas').innerHTML = IDEAS.map(i => `<button data-k="${i.k}" class="${S.ideas[i.k] ? 'done' : ''}">${i.name}<small>${S.ideas[i.k] ? 'Learned. Tap to practise' : i.short}</small></button>`).join('');
+  $('today').textContent = run ? 'Continue where you left off' : did ? 'Start another session' : "Start today's session";
+  $('headline').textContent = run ? 'Pick up where you left off.' : n ? `${n.name}, then one game.` : 'A mixed review, then one game.';
+  $('notice').hidden = true; confirmTwice = false; figure(n || IDEAS[0]);
+  $('hello').textContent = run ? 'You are partway through. Pick it up from the same spot.' : stage ? 'You have finished the Capture stage. The next stage, Survive, is still being built, so keep your eye in here.' : !S.games.length && !S.tries.length ? 'Ten minutes: one idea, one quick game, and one mistake worth keeping.' : `${d ? `${plural(d, 'review')}, then ` : ''}${n ? `today's idea is ${n.name.toLowerCase()}` : 'a mix of what you find hardest'}, then one game.`.replace(/^./, c => c.toUpperCase());
+  $('ideas').innerHTML = IDEAS.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Learned', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('');
+  $('learned').textContent = `${IDEAS.filter(i => S.ideas[i.k]).length} / ${IDEAS.length} learned`;
   $('lvsay').textContent = `Level ${l} of 9. ${G.LEVELS[l].say}.`; $('lv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
   $('lvnote').textContent = 'First to capture wins. A few minutes a game.';
-  const dots = (l, w) => l.slice(-10).map(g => `<i class="${g.win ? 'w' : ''}" title="${g.win ? 'Won' : 'Lost'} at level ${+g.lv}"></i>`).join('') + (l.length ? `<span>${plural(w, 'win')} in ${plural(l.length, 'game')}</span>` : '');
+  const dots = (l, w) => l.slice(-10).map(g => `<i class="gx-stone-dot gx-stone-dot--${g.win ? 'done' : 'open'}" title="${g.win ? 'Won' : 'Lost'} at level ${+g.lv}"></i>`).join('') + (l.length ? `<span>${plural(w, 'win')} in ${plural(l.length, 'game')}</span>` : '');
   $('dots').innerHTML = dots(atariGames(), w); const fl = fullLevel(), fg = fullGames(); $('fdots').innerHTML = dots(fg, fg.filter(g => g.win).length);
   $('flv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < fl ? 'on' : ''}"></i>`).join(''); $('flvsay').textContent = `Level ${fl} of 9. ${F.LEVELS[fl].say}.`; $('playfull').textContent = run?.g?.f ? 'Continue your full game' : 'Play a full game';
   const all = Object.values(S.cards).filter(c => c.step < 4).length;
   $('pile').textContent = !all ? 'Empty for now. Problems you miss and key moments from your games land here, and come back after 1, 3, 7 and 21 days.' : `${plural(all, 'position')} in the pile, ${d || 'none'} due today. Each comes back after 1, 3, 7 and 21 days.`;
-  $('revnow').hidden = !d; syncText();
+  $('revnow').hidden = !d; stats(); syncText();
 }
-function mascot() {
-  let h = '<g stroke="var(--line)" stroke-width="2">'; for (let i = 0; i < 6; i++) h += `<path d="M${200 + (i - 2.5) * 62} 150L${200 + (i - 2.5) * 118} 250"/>`; for (const y of [150, 172, 204, 246]) h += `<path d="M${200 - 155 - (y - 150) * 1.41} ${y}H${200 + 155 + (y - 150) * 1.41}"/>`; h += '</g>';
-  const wh = (x, y, r) => `<ellipse cx="${x + 3}" cy="${y + r * .32}" rx="${r}" ry="${r * .42}" fill="#000" opacity=".25"/><ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .5}" fill="url(#kw)"/>`;
-  $('mascot').innerHTML = h + wh(76, 172, 25) + wh(336, 200, 32) + stone(200, 112, 88, 'calm');
-}
-const replaceRun = f => { if (!run || confirmTwice) { confirmTwice = false; f(); } else { confirmTwice = true; $('hello').textContent = 'You have an unfinished session. Tap again to leave it and start this instead.'; scrollTo(0, 0); } }; let confirmTwice = false;
+const replaceRun = f => { if (!run || confirmTwice) { confirmTwice = false; f(); } else { confirmTwice = true; $('notice').textContent = 'You have an unfinished session. Press again to leave it and start this instead.'; $('notice').hidden = false; scrollTo(0, 0); } }; let confirmTwice = false;
 
 async function start() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) S = merge(fresh(), o); } catch {}
   try { run = JSON.parse(localStorage.getItem(KEY + '-run')); if (!run?.q) run = null; } catch {}
-  mascot(); home(); $('today').disabled = true;
-  try { PROB = await (await fetch('problems.json')).json(); } catch { $('hello').textContent = 'The problems did not load. Check your connection and reload the page.'; return; }
-  byId = Object.fromEntries(PROB.map(q => [q.id, q])); $('today').disabled = false;
+  view(); home(); $('today').disabled = true;
+  addEventListener('hashchange', () => { if (!$('work').hidden) leave(); else view(); scrollTo(0, 0); });
+  for (const l of document.querySelectorAll('[data-view]')) l.addEventListener('click', () => { if (!$('work').hidden) leave(); });
+  try { PROB = await (await fetch('problems.json')).json(); } catch { $('notice').hidden = false; $('notice').textContent = 'The problems did not load. Check your connection and reload the page.'; return; }
+  byId = Object.fromEntries(PROB.map(q => [q.id, q])); $('today').disabled = false; home();
   $('today').onclick = () => run ? begin(run) : today();
   $('justplay').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'game', ph: 2 }] }));
   $('playfull').onclick = () => run?.g?.f ? begin(run) : replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'full', ph: 2 }] }));
