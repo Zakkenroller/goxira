@@ -1,2 +1,2 @@
-# Generated at build time by generate-repo-export.sh (see netlify.toml)
-repo-export.txt
+node_modules/
+.netlify/

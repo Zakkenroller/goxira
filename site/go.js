@@ -1,0 +1,187 @@
+/* Goxira's rules, capture solver and Atari Go opponent. No dependencies; runs in a page or in Node.
+   A board is a Uint8Array(81): 0 empty, 1 Black, 2 White. A point is y*9+x, counted from the top left. */
+(function (root) {
+const N = 9, A = N * N, B = 1, W = 2;
+const NB = Array.from({ length: A }, (_, p) => {
+  const x = p % N, y = (p / N) | 0, r = [];
+  if (x) r.push(p - 1); if (x < N - 1) r.push(p + 1); if (y) r.push(p - N); if (y < N - 1) r.push(p + N);
+  return r;
+});
+const other = c => 3 - c;
+const name = p => p < 0 ? 'pass' : 'ABCDEFGHJ'[p % N] + (N - ((p / N) | 0));
+
+/* The group at p: its stones and its liberties. */
+function group(b, p) {
+  const c = b[p], seen = new Uint8Array(A), s = [p], l = [];
+  seen[p] = 1;
+  for (let i = 0; i < s.length; i++) for (const n of NB[s[i]]) {
+    if (seen[n]) continue;
+    if (!b[n]) { seen[n] = 1; l.push(n); } else if (b[n] === c) { seen[n] = 1; s.push(n); }
+  }
+  return { s, l };
+}
+/* Every group of one colour (or both). */
+function groups(b, c) {
+  const seen = new Uint8Array(A), r = [];
+  for (let p = 0; p < A; p++) if (b[p] && !seen[p] && (!c || b[p] === c)) {
+    const g = group(b, p); g.c = b[p]; for (const q of g.s) seen[q] = 1; r.push(g);
+  }
+  return r;
+}
+/* Play c at p. Returns {b, cap, ko} or null when the move is illegal. ko is the point that may not be retaken at once. */
+function play(b, p, c, ko = -1) {
+  if (b[p] || p === ko) return null;
+  const n = b.slice(), cap = []; n[p] = c;
+  for (const q of NB[p]) if (n[q] === other(c)) {
+    const g = group(n, q);
+    if (!g.l.length) for (const s of g.s) { n[s] = 0; cap.push(s); }
+  }
+  const g = group(n, p);
+  if (!g.l.length) return null;
+  return { b: n, cap, ko: cap.length === 1 && g.s.length === 1 && g.l.length === 1 ? cap[0] : -1 };
+}
+const legal = (b, c, ko = -1) => { const r = []; for (let p = 0; p < A; p++) if (!b[p] && p !== ko && play(b, p, c, ko)) r.push(p); return r; };
+
+/* ---- Capture solver ----
+   attack(): can the side to move force the capture of the group at t? Returns the winning point, or -1.
+   defend(): can the group at t get away when its owner moves? Returns the saving point, or -1.
+   A group that reaches three liberties counts as away. */
+function attackMoves(b, t, net) {
+  const g = group(b, t), l = g.l;
+  if (l.length === 1) return l;
+  if (l.length > 2) return [];
+  if (!net) return l;
+  const r = new Set(l);
+  for (const p of l) for (const q of NB[p]) if (!b[q]) { r.add(q); if (net > 1) for (const z of NB[q]) if (!b[z]) r.add(z); }
+  return [...r];
+}
+function attack(b, t, ko = -1, depth = 40, net = 1) {
+  const c = other(b[t]), g = group(b, t);
+  if (g.l.length === 1) return g.l[0] !== ko && play(b, g.l[0], c, ko) ? g.l[0] : -1;
+  if (g.l.length > 2 || depth <= 0) return -1;
+  for (const p of attackMoves(b, t, net)) {
+    const r = play(b, p, c, ko); if (!r) continue;
+    if (defend(r.b, t, r.ko, depth - 1, g.l.includes(p) ? net : 0) < 0) return p;
+  }
+  return -1;
+}
+function defendMoves(b, t) {
+  const g = group(b, t), r = new Set(g.l), foe = other(b[t]), done = new Set();
+  for (const s of g.s) for (const n of NB[s]) if (b[n] === foe && !done.has(n)) {
+    const h = group(b, n); for (const q of h.s) done.add(q);
+    if (h.l.length <= 2) for (const q of h.l) r.add(q);
+  }
+  /* second-line stones round a net can be put in atari too */
+  if (g.l.length === 2) for (const p of g.l) for (const n of NB[p]) if (b[n] === foe && !done.has(n)) {
+    const h = group(b, n); for (const q of h.s) done.add(q);
+    if (h.l.length <= 2) for (const q of h.l) r.add(q);
+  }
+  return [...r];
+}
+function defend(b, t, ko = -1, depth = 40, net = 0) {
+  const c = b[t];
+  if (group(b, t).l.length > 2) return 0;
+  if (depth <= 0) return 0;
+  for (const p of defendMoves(b, t)) {
+    const r = play(b, p, c, ko); if (!r) continue;
+    const L = group(r.b, t).l.length;
+    if (L > 2) return p;
+    if (L < 2) continue;
+    if (attack(r.b, t, r.ko, depth - 1, net) < 0) return p;
+  }
+  return -1;
+}
+/* Every group of colour c that the other side, to move, can capture by force. */
+const doomed = (b, c, ko = -1, depth = 24, net = 0) => groups(b, c).filter(g => g.l.length <= 2 && attack(b, g.s[0], ko, depth, net) >= 0);
+
+/* Moves for c after which nothing of c's can be captured by force; a capture always counts. */
+function safeMoves(b, c, ko = -1, depth = 16) {
+  return legal(b, c, ko).filter(p => { const r = play(b, p, c, ko); return r.cap.length || !doomed(r.b, c, r.ko, depth).length; });
+}
+
+/* ---- The Atari Go opponent: nine levels ----
+   see   chance of noticing a stone it can capture
+   save  chance of noticing its own stones in atari
+   care  chance of avoiding a move that leaves its new stones in atari
+   read  chance of reading a forced capture, for itself or against it
+   aim   how strongly it goes for atari and few liberties, against playing at random nearby */
+const LEVELS = [null,
+  { see: .30, save: .10, care: .25, read: 0, aim: .1, say: 'Plays nearly at random and misses most captures' },
+  { see: .50, save: .25, care: .45, read: 0, aim: .2, say: 'Takes a loose stone about half the time' },
+  { see: .70, save: .45, care: .65, read: 0, aim: .35, say: 'Usually sees a capture, often forgets its own stones' },
+  { see: .85, save: .65, care: .80, read: 0, aim: .5, say: 'Rarely misses a capture, sometimes leaves stones in atari' },
+  { see: .95, save: .82, care: .92, read: .1, aim: .65, say: 'Looks after its stones and attacks yours' },
+  { see: 1, save: .93, care: .98, read: .3, aim: .75, say: 'Few careless mistakes, now and then sets a trap' },
+  { see: 1, save: 1, care: 1, read: .5, aim: .85, say: 'No careless mistakes; reads some ladders and nets' },
+  { see: 1, save: 1, care: 1, read: .75, aim: .95, say: 'Reads most ladders and nets' },
+  { see: 1, save: 1, care: 1, read: .92, aim: 1, say: 'Misses very little' }];
+
+function pick(b, c, level, ko = -1, rnd = Math.random) {
+  const L = LEVELS[level], all = legal(b, c, ko);
+  if (!all.length) return -1;
+  const foe = other(c), hers = groups(b, foe), mine = groups(b, c), any = a => a[(rnd() * a.length) | 0];
+  const eat = hers.filter(g => g.l.length === 1 && all.includes(g.l[0]));
+  if (eat.length && rnd() < L.see) return any(eat).l[0];
+  const saw = rnd() < L.save && mine.some(g => g.l.length === 1), reads = rnd() < L.read;
+  if (reads) for (const g of hers) if (g.l.length === 2) { const p = attack(b, g.s[0], ko, 20, 1); if (p >= 0) return p; }
+  let best = [], top = -1e9;
+  const live = mine.length + hers.length > 0;
+  for (const p of all) {
+    if (NB[p].every(q => b[q] === c)) continue;                     /* do not fill an eye */
+    const r = play(b, p, c, ko), g = group(r.b, p);
+    let s = rnd() * 6;
+    const x = p % N, y = (p / N) | 0, near = live && [-2, -1, 0, 1, 2].some(d => [-2, -1, 0, 1, 2].some(e => x + d >= 0 && x + d < N && y + e >= 0 && y + e < N && b[(y + e) * N + x + d]));
+    if (near) s += 4; if (!x || !y || x === N - 1 || y === N - 1) s -= 3;
+    if (g.l.length === 1 && rnd() < L.care) s -= 60;
+    if (saw && groups(r.b, c).some(h => h.l.length === 1)) s -= 50;
+    let k = 0;
+    for (const h of groups(r.b, foe)) k += h.l.length === 1 ? 5 : h.l.length === 2 ? 2.5 : 0;
+    for (const h of groups(r.b, c)) k -= h.l.length === 1 ? 6 : h.l.length === 2 ? 3 : 0;
+    s += k * L.aim * 1.6 + Math.min(g.l.length, 5) * L.aim;
+    if (reads && doomed(r.b, c, r.ko, 16, 1).length) s -= 40;
+    if (s > top) { top = s; best = [p]; } else if (s === top) best.push(p);
+  }
+  return best.length ? any(best) : any(all);
+}
+
+/* Proof that c can take the group at t in Atari Go, whatever the owner does. The owner may answer
+   with any legal move, and taking a stone first counts as an answer. The owner is to move. */
+function certain(b, t, ko, depth = 40) {
+  if (depth < 0) return false;
+  const c = b[t];
+  for (const p of legal(b, c, ko)) {
+    const r = play(b, p, c, ko); if (r.cap.length) return false;
+    const q = attack(r.b, t, r.ko, 36, 0); if (q < 0) return false;
+    const z = play(r.b, q, other(c), r.ko); if (!z) return false;
+    if (z.b[t] && !certain(z.b, t, z.ko, depth - 2)) return false;
+  }
+  return true;
+}
+/* The Black move worth looking at again after an Atari Go game, or null.
+   seq is [{b, ko, p}], the position before each Black move and the move played.
+   A won game gives only captures that were missed; a lost one also gives the move that let White win stones. */
+function turningPoint(seq, won) {
+  let wide = null;
+  for (let i = seq.length - 1; i >= 0; i--) {
+    const { b, ko, p } = seq[i];
+    const prey = groups(b, W).filter(g => g.l.length === 1 && g.l[0] !== ko), eat = [...new Set(prey.map(g => g.l[0]))];
+    if (eat.length && !eat.includes(p)) return { kind: 'missed', i, b, ko, played: p, ok: eat, ring: prey.flatMap(g => g.s) };
+    if (won) continue;
+    const r = play(b, p, B, ko); if (!r) continue;
+    let hit = null;
+    for (const g of doomed(r.b, B, r.ko, 16)) {
+      const w = attack(r.b, g.s[0], r.ko, 16, 0), z = w >= 0 && play(r.b, w, W, r.ko);
+      if (z && (z.cap.length || certain(z.b, g.s[0], z.ko))) { hit = { g, w }; break; }
+    }
+    if (!hit) continue;
+    const ok = safeMoves(b, B, ko);
+    if (!ok.length || ok.includes(p)) continue;
+    const t = { kind: 'danger', i, b, ko, played: p, ok, w: hit.w, at: hit.g.s[0], ring: hit.g.s.filter(s => b[s] === B) };
+    if (ok.length <= 14) return t;
+    wide = wide || t;
+  }
+  return wide;
+}
+
+root.Go = { N, A, B, W, NB, other, name, group, groups, play, legal, attack, defend, doomed, safeMoves, certain, LEVELS, pick, turningPoint };
+})(typeof globalThis !== 'undefined' ? globalThis : self);

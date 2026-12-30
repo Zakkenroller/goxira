@@ -1,0 +1,32 @@
+# Developer notes
+
+These describe the rebuilt site. The `CLAUDE.md` in the repository root still describes the first version.
+
+Goxira teaches Go to people who know the rules but rarely play. The goal is that they learn, so finishing games and understanding mistakes matter more than features.
+
+## Rules that stay fixed
+
+- **Few outside services.** GitHub and Netlify only. No engine server, database, login, paid AI calls, or fonts and scripts from other hosts. The security header in `netlify.toml` blocks them.
+- **Never praise or criticise without proof.** Feedback comes from the solver in `go.js` or the engine through `full.js`. AI-written text may explain, but never judge a position or invent a variation.
+- **Atari Go is judged by its own rules,** never by KataGo.
+- **Equal on phone and desktop.** Check every change at about 384px and 1200px wide.
+- **Plain HTML, CSS and JavaScript.** No framework and no build step for `site/`.
+
+## Things that are easy to break
+
+- Saved progress lives in localStorage under `goxira-1`, and in people's sync stores. Keep the shape of `fresh()` in `app.js`, or convert old data. `merge()` must give the same result on every device.
+- If anything in `site/engine/` changes, raise `V` in `site/sw.js`, or returning visitors keep the old engine.
+- The small network's own score estimate drifts in finished positions. `score()` counts the board instead.
+- `app.js` also runs as a private Claude artifact, where `window.claude` exists and syncing uses that account.
+- Problem answers are checked by `npm test`. Run it after touching `go.js` or `problems.json`.
+
+## Deploying
+
+Work on a branch and open a pull request, so Netlify can build a preview. On the free plan, previews cost nothing and each live deploy uses 15 of 300 monthly credits, so batch changes before merging to `main`.
+
+## Next
+
+1. Visual redesign: the owner is not happy with the graphics
+2. Stage 2, Survive: connecting, cutting, two eyes, false eyes
+3. Stage 3, Finish a game: territory, when to pass, counting
+4. Later: 13×13, then 19×19
