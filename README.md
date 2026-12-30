@@ -9,6 +9,7 @@ Everything runs in the browser. There is no engine server, database, login or pa
 ## What is in it
 
 - **Stage 1, Capture:** six ideas and 148 practice problems whose answers are checked by a capture solver
+- **Stage 2, Survive:** connecting, cutting, two eyes, false eyes and vital points, with 110 problems checked by a life-and-death solver
 - **Atari Go:** first to capture wins, against nine opponent levels
 - **Full 9×9 games:** a small KataGo network running in the page, nine levels, and a counted score
 - **Key moments:** the move that mattered most in a game is replayed, explained and brought back for review

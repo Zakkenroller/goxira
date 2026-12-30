@@ -5,11 +5,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const day = (t = Date.now()) => { const d = new Date(t); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); };
 const mk = (...r) => Uint8Array.from(r.join(''), c => '.XO'.indexOf(c)), E = '.........';
 const at = s => (9 - +s[1]) * 9 + 'ABCDEFGHJ'.indexOf(s[0]);
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, libs = n => n === 1 ? '1 liberty' : `${n} liberties`;
+const some = (n, w) => n === 1 ? `a ${w}` : `${n} ${w}s`, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, libs = n => n === 1 ? '1 liberty' : `${n} liberties`;
 let PROB = [], byId = {};
+/* A second press only counts once there has been time to read the warning. ask() shows it; returns true when it is confirmed. */
+const twice = () => { let t = 0; return ask => { const n = Date.now(); if (t && n - t < 800) return false; if (t) { t = 0; return true; } t = n; ask(); return false; }; };
 
-/* ---- The six ideas of stage 1 ---- */
-const IDEAS = [
+/* ---- The ideas, stage by stage ---- */
+const STAGES = ['Capture', 'Survive'];
+const IDEAS = [ /* s is the stage, 1 when left out */
   { k: 'lib', name: 'Liberties', short: 'Empty points next to a stone', ask: 'Tap every liberty of the ringed stones.', steps: [
     { say: 'The empty points directly next to a stone are its liberties. This stone has four. Tap each one.', b: mk(E, E, E, E, '....X....', E, E, E, E), t: 'E5' },
     { say: 'Stones connected along the lines are a group, and they share liberties. Diagonals don\'t count. Tap all the liberties of these two.', b: mk(E, E, E, E, '...XX....', E, E, E, E), t: 'D5' },
@@ -22,7 +25,18 @@ const IDEAS = [
     { say: 'You can also get out of atari by capturing an attacker. One of these white stones is in atari itself. Take it.', b: mk(E, E, E, '...XOO...', '..XOX.O..', '....O....', E, E, E), t: 'E5', ok: ['D4'] }] },
   { k: 'dbl', name: 'Double atari', short: 'Put two groups in atari at once', ask: 'Black to play. Put two white groups in atari with one move.', intro: 'A double atari puts two groups in atari with one move. White can only save one, so you get the other. Find it here.' },
   { k: 'lad', name: 'Ladder', short: 'Chase a stone to the edge', ask: 'Black to play. Capture the ringed stone in a ladder.', intro: 'In a ladder you keep putting a stone in atari as it runs, until it reaches the edge and you capture it. Here it only works from one side. Which one?' },
-  { k: 'net', name: 'Net', short: 'Trap a stone without touching it', ask: 'Black to play. Trap the ringed stone in a net.', intro: 'Sometimes putting a stone in atari just helps it run. A net blocks its way out from a little further off. The move you want here doesn\'t touch the white stone.' }];
+  { k: 'net', name: 'Net', short: 'Trap a stone without touching it', ask: 'Black to play. Trap the ringed stone in a net.', intro: 'Sometimes putting a stone in atari just helps it run. A net blocks its way out from a little further off. The move you want here doesn\'t touch the white stone.' },
+  { k: 'con', s: 2, name: 'Connect', short: 'Keep your stones together', ask: 'Black to play. Connect the ringed stones.', steps: [
+    { say: "Connected stones share liberties, so they're harder to capture. White is about to split these two up. Connect them.", b: mk(E, E, E, '....O....', '...X.X...', '....O....', E, E, E), t: 'D5', u: 'F5', ok: ['E5'] },
+    { say: "You don't always have to fill the gap. It also works if you could capture whatever White plays there. Connect these two any way you like.", b: mk(E, E, E, E, '...X.....', '...OX....', E, E, E), t: 'D5', u: 'E4', ok: ['E6', 'E5', 'F5', 'C4', 'D3'] }] },
+  { k: 'cut', s: 2, name: 'Cut', short: "Split White's stones up", ask: 'Black to play. Keep the ringed white stones apart.', steps: [
+    { say: "If you cut White's stones apart, each group has to survive on its own. Play the point that keeps these two from connecting.", b: mk(E, E, E, E, '...O.....', '...XO....', '....X....', E, E), t: 'D5', u: 'E4', ok: ['E5'] }] },
+  { k: 'eye', s: 2, name: 'Two eyes', short: "Make a group that can't be captured", ask: 'Black to play. Make two eyes.', steps: [
+    { say: "An eye is an empty space inside your group. If a group has two separate eyes, White can't fill them both, so it can never be captured. This one has room for two. Play the move that makes them.", b: mk(E, E, E, E, E, E, '..OOOOO..', '.OXXXXXO.', '.OX...XO.'), t: 'C1', ok: ['E1'] },
+    { say: 'It works the same way in the corner. Make two eyes here.', b: mk(E, E, E, E, E, 'OOO......', 'XXXO.....', '..XO.....', '.XXO.....'), t: 'A3', ok: ['A2'] }] },
+  { k: 'fal', s: 2, name: 'False eyes', short: "Spot an eye that won't last", ask: "One of Black's eyes is false. Tap it.", steps: [
+    { say: 'This group seems to have two eyes, but one of them is false. White can play in it and capture a stone. Tap the false eye.', b: mk(E, E, E, E, E, E, 'OOO......', 'XXXO.....', '.X.XO....'), t: 'C1', u: 'A1', ok: ['C1'] }] },
+  { k: 'kil', s: 2, name: 'Vital points', short: 'Stop a group from getting two eyes', ask: 'Black to play. Stop White from making two eyes.', intro: "White needs one more move here to make two eyes. If you play on that point first, White can't live." }];
 const idea = k => IDEAS.find(i => i.k === k);
 
 /* ---- Progress: saved here, and privately with the person's account when the page can ---- */
@@ -43,7 +57,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { 
 function keepRun() { try { run ? localStorage.setItem(KEY + '-run', JSON.stringify(run)) : localStorage.removeItem(KEY + '-run'); } catch {} }
 async function push() {
   dirty = true; if (!remote || saving) return; saving = true;
-  while (dirty) { dirty = false; try { await remote.set({ json: JSON.stringify(S) }); sync = code ? 'code' : 'cloud'; } catch { sync = 'stuck'; break; } }
+  while (dirty) { dirty = false; try { await remote.set({ json: JSON.stringify(S) }); sync = code ? 'code' : remote ? 'cloud' : 'local'; } catch { sync = 'stuck'; break; } }
   saving = false; if (!$('home').hidden) home();
 }
 /* On its own site there are no accounts: a private code links a person's browsers (functions/sync.mjs). */
@@ -57,6 +71,7 @@ const link = { set: async () => {
     const c = code, r = await call(c, { progress: S, etag }); if (c !== code) return;
     if (r.ok) { etag = (await r.json()).etag; return; }
     if (r.status === 404) { etag = null; continue; }
+    if (r.status === 410) return cancelled();
     if (r.status !== 409) throw Error('sync ' + r.status);
     take(await r.json());
   }
@@ -68,11 +83,13 @@ async function pull() {
   if (!code || pulling || saving) return; pulling = true; const c = code;
   try {
     const r = await call(c); if (c !== code) return;
-    if (r.status === 404) { etag = null; remote = link; push(); } else if (!r.ok) throw Error();
+    if (r.status === 404) { etag = null; remote = link; push(); } else if (r.status === 410) cancelled(); else if (!r.ok) throw Error();
     else { const o = await r.json(); if (c !== code) return; take(o); remote = link; sync = 'code'; if (JSON.stringify(S) !== JSON.stringify(merge(fresh(), o.progress))) push(); }
   } catch { remote = link; sync = 'stuck'; } finally { pulling = false; }
   if (!$('home').hidden) home();
 }
+/* The code was cancelled, here or on another device. */
+function cancelled() { setCode(null); $('cmsg').textContent = "Your sync code was cancelled, so this browser has stopped syncing. Your progress is still here."; }
 function setCode(c) { code = c; etag = null; remote = null; sync = 'local'; try { c ? localStorage.setItem(KEY + '-code', c) : localStorage.removeItem(KEY + '-code'); } catch {} codeText(); syncText(); }
 function codeText() { $('nocode').hidden = !!code; $('hascode').hidden = !code; $('mycode').textContent = code ? code.match(/.{5}/g).join('-') : ''; }
 function codes() {
@@ -81,10 +98,14 @@ function codes() {
   $('usecode').onclick = async () => {
     const c = tidy($('incode').value); if (c.length !== 20 || [...c].some(x => !CODES.includes(x))) return $('cmsg').textContent = "That code isn't right. It should have 20 letters and numbers.";
     $('cmsg').textContent = 'Looking for your progress…';
-    try { const r = await call(c); if (r.status === 404) return $('cmsg').textContent = "There's nothing saved under that code. Check for a typo."; if (!r.ok) throw Error(); setCode(c); take(await r.json()); remote = link; await push(); home(); $('incode').value = ''; $('cmsg').textContent = "Your devices are linked, and your progress from both has been combined."; } catch { $('cmsg').textContent = "Couldn't check that code. Try again in a minute."; }
+    try { const r = await call(c); if (r.status === 410) return $('cmsg').textContent = 'That code was cancelled. Make a new one on your other device.'; if (r.status === 404) return $('cmsg').textContent = "There's nothing saved under that code. Check for a typo."; if (!r.ok) throw Error(); setCode(c); take(await r.json()); remote = link; await push(); home(); $('incode').value = ''; $('cmsg').textContent = "Your devices are linked, and your progress from both has been combined."; } catch { $('cmsg').textContent = "Couldn't check that code. Try again in a minute."; }
   };
   $('cpcode').onclick = async () => { try { await navigator.clipboard.writeText($('mycode').textContent); $('cmsg').textContent = 'Copied.'; } catch { $('cmsg').textContent = "Couldn't copy it. You can select the code or write it down."; } };
-  let sure = false; $('offcode').onclick = () => { if (!sure) { sure = true; return $('cmsg').textContent = "Make sure you've saved the code first. Tap again to stop syncing this browser. You won't lose any progress."; } sure = false; setCode(null); home(); $('cmsg').textContent = "This browser has stopped syncing."; };
+  const offTwice = twice(); $('offcode').onclick = () => { if (!offTwice(() => { $('cmsg').textContent = "Make sure you've saved the code first. Tap again to stop syncing this browser. You won't lose any progress."; })) return; setCode(null); home(); $('cmsg').textContent = "This browser has stopped syncing."; };
+  const killTwice = twice(); $('killcode').onclick = async () => {
+    if (!killTwice(() => { $('cmsg').textContent = 'This stops the code working on every device. Each device keeps its own progress. Tap again to cancel the code.'; })) return;
+    try { const r = await fetch('/api/sync', { method: 'DELETE', headers: { 'x-goxira-code': code } }); if (!r.ok && r.status !== 404 && r.status !== 410) throw Error(); setCode(null); home(); $('cmsg').textContent = 'The code is cancelled. Nobody can use it anymore.'; } catch { $('cmsg').textContent = "Couldn't cancel the code. Check your connection and try again."; }
+  };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); addEventListener('online', pull); pull();
   navigator.serviceWorker?.register('sw.js').catch(() => {});
 }
@@ -165,19 +186,46 @@ async function chase(b, t, ko, my, by = B) {
 }
 
 /* ---- One problem on the board. Resolves true if solved at the first try. ---- */
-function puzzle(q, head, onDone) {
+const rings = (b, k, t, u) => k === 'con' || k === 'cut' ? [...G.group(b, t).s, ...G.group(b, u).s] : k === 'lib' || k === 'esc' ? G.group(b, t).s : t >= 0 && !['eye', 'kil', 'fal'].includes(k) ? [t] : [];
+/* White's best answer to a wrong double atari: [point, what it does]. */
+function undouble(b, ko, key) {
+  const hit = b => G.groups(b, W).filter(g => g.l.length === 1 && G.play(b, g.l[0], B)), h = hit(b);
+  if (!h.length) { const p = [key, ...G.legal(b, W, ko)].find(p => { const z = G.play(b, p, W, ko); return z && !G.legal(z.b, B, z.ko).some(m => hit(G.play(z.b, m, B, z.ko).b).length > 1); }); return [p ?? -1, `That doesn't put anything in atari.${p === undefined ? '' : ` White plays ${name(p)}, and the chance is gone.`}`]; }
+  if (h.length === 1) { const x = G.rescue(b, h[0].s[0], ko); return x ? [x.p, `Only one group is in atari, so White plays ${name(x.p)} and saves it.`] : [-1, 'Only one group is in atari. You need two.']; }
+  for (const p of G.legal(b, W, ko)) { const z = G.play(b, p, W, ko); if (z.cap.length || !hit(z.b).length) return [p, `White plays ${name(p)} and ${z.cap.length ? `captures ${some(z.cap.length, 'stone')}` : 'saves both groups'}.`]; }
+  return [-1, 'White can get out of that.'];
+}
+function puzzle(q, head, onDone, stop) {
   const my = ++tok, b0 = Uint8Array.from(q.b, Number), k = q.k, ko0 = q.ko ?? -1; let bad = 0, busy = false, got = [];
-  const own = k === 'missed' || k === 'danger' || k === 'big', target = q.t >= 0 ? q.t : -1, ring = target >= 0 ? (k === 'lib' || k === 'esc' ? G.group(b0, target).s : [target]) : q.ring || [];
+  const own = k === 'missed' || k === 'danger' || k === 'big', target = q.t >= 0 ? q.t : -1, ring = target >= 0 ? rings(b0, k, target, q.u) : q.ring || [];
   $('title').textContent = head; tag(q);
   const ask = own ? (k === 'big' ? `You played ${name(q.played)}, marked with a cross. ${q.sort === 'lost' ? 'Find a move that saves the ringed stones.' : q.sort === 'missed' ? 'Find a move that attacks the ringed stones.' : `Find a bigger move. ${q.where ? `Try the ${q.where}.` : 'It could be anywhere on the board.'}`}` : k === 'missed' ? 'The ringed white stones are in atari. Capture them.' : `You played ${name(q.played)}, marked with a cross. Find a move that keeps ${q.ring.length ? 'the ringed stones' : 'your stones'} safe.`) : q.say || idea(k).ask;
   const reset = () => { busy = false; show(b0, { ring, mark: got, dead: own ? [q.played] : [] }); };
-  const finish = () => { tap = null; acts(['Next', () => { if (my === tok) onDone(!bad); }, 1]); };
+  const finish = () => { tap = null; acts([stop ? 'Next key moment' : 'Next', () => { if (my === tok) onDone(!bad); }, 1], ...(stop ? [['Stop here', () => { if (my === tok) stop(); }]] : [])); };
   const reveal = async () => { bad++; busy = true; acts(); if (k === 'lib') { got = q.ok.slice(); reset(); say(`${q.ok.length === 1 ? 'There was one liberty' : `There were ${q.ok.length} liberties`}.`, 'calm'); return finish(); } await win(q.ok[0], true); };
   const hint = () => acts(['Show me', reveal]);
   async function win(p, shown) {
     busy = true; tap = null; acts();
-    let r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: r.b[target] ? [target] : [] }); const yes = shown ? `The answer is ${name(p)}. ` : 'Yes. ';
-    if (r.cap.length && k !== 'big') say(yes + (k === 'esc' ? 'You captured the attacker, so your stones are safe.' : `That captures ${plural(r.cap.length, 'stone')}.`), 'glad');
+    if (k === 'fal') {
+      show(b0, { mark: [p] }); say(`${shown ? `It's ${name(p)}. ` : 'Yes. '}Watch what White can do there.`, 'glad'); await sleep(1100); if (my !== tok) return;
+      const z = await step(b0, p, W, -1, {}); say(`${shown ? `It's ${name(p)}. ` : 'Yes. '}White can play there and capture ${some(z.cap.length, 'stone')}, so Black only has one real eye.`, 'glad'); return finish();
+    }
+    let r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: k === 'con' || k === 'cut' ? rings(r.b, k, target, q.u) : r.b[target] && k !== 'eye' && k !== 'kil' ? [target] : [] }); const yes = shown ? `The answer is ${name(p)}. ` : 'Yes. ';
+    if (k === 'con') say(yes + "White can't cut these stones apart now.", 'glad');
+    else if (k === 'cut') say(yes + "White can't connect these stones now.", 'glad');
+    else if (k === 'eye' || k === 'kil') {
+      /* let White try the moves that still need an answer */
+      const safe = k === 'eye' ? 'lives' : 'dies', open = k === 'eye' ? 'dies' : 'lives', room = G.inside(b0, target); let z = r, n = 0;
+      say(yes + (k === 'eye' ? 'Watch White try to stop you.' : 'Watch White try to live.'), 'glad');
+      while (n < 3 && z.b[target]) {
+        const w = room.find(m => { const y = !z.b[m] && G.play(z.b, m, W, z.ko); return y && y.b[target] && G.fate(y.b, target, W, -1, room) === open; }); if (w === undefined) break;
+        await sleep(750); if (my !== tok) return; const y = await step(z.b, w, W, z.ko, {}), a = G.decide(y.b, target, B, safe, y.ko, room); if (a < 0) break;
+        await sleep(750); if (my !== tok) return; z = await step(y.b, a, B, y.ko, {}); n++;
+      }
+      if (!n) { await sleep(600); if (my !== tok) return; }
+      say(yes + (k === 'kil' ? "White can't make two eyes, so the group is dead." : G.settled(z.b, target) ? "You have two eyes. White can't capture this group." : "White can't stop you from making two eyes."), 'glad');
+    }
+    else if (r.cap.length && k !== 'big') say(yes + (k === 'esc' ? 'You captured the attacker, so your stones are safe.' : `That captures ${plural(r.cap.length, 'stone')}.`), 'glad');
     else if (k === 'esc') say(yes + `Your stones have ${libs(G.group(r.b, target).l.length)} now, and White can't catch them.`, 'glad');
     else if (k === 'big') say(yes + `That's about ${plural(Math.round(q.loss), 'point')} better than ${name(q.played)}.`, 'glad');
     else if (k === 'danger') say(yes + "White can't capture anything by force now.", 'glad');
@@ -194,12 +242,16 @@ function puzzle(q, head, onDone) {
     }
     finish();
   }
-  async function miss(p, c) {
-    bad++; busy = true; acts(); const r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: target >= 0 && r.b[target] ? [target] : [] });
+  async function miss(p, c, reply = -1) {
+    bad++; busy = true; acts(); const r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: target >= 0 && r.b[target] ? rings(r.b, k, target, q.u) : [] });
     let t = '', w = -1;
-    if (k === 'cap' || k === 'missed') t = "That doesn't capture anything. Look for a white group with one liberty left.";
-    else if (k === 'big') t = p === q.played ? "That's the move you played in the game. Try somewhere else." : c ? `That's about ${plural(Math.max(1, Math.round(c)), 'point')} worse than the best move. ${q.where ? `Try the ${q.where}.` : 'Look for something bigger.'}` : "There's a better move than that.";
-    else if (k === 'dbl') t = "White can get out of that. Look for a point that's a liberty of two white groups.";
+    if (k === 'cap' || k === 'missed') { const x = G.rescue(r.b, k === 'cap' ? target : q.ring[0], r.ko); w = x ? x.p : -1; t = `That doesn't capture anything. ${x ? `White plays ${name(w)} and gets ${x.safe ? 'away' : 'out of atari'}.` : 'Look for a white group with one liberty left.'}`; }
+    else if (k === 'con') { w = G.severs(r.b, target, q.u, r.ko, 7); if (w === A) w = -1; t = w < 0 ? 'White can still keep these stones apart.' : `White plays ${name(w)} and cuts you apart.`; }
+    else if (k === 'cut') { w = G.joins(r.b, target, q.u, r.ko, 5); const z = w >= 0 && G.play(r.b, w, W, r.ko); t = z && G.group(z.b, target).s.includes(q.u) ? `White plays ${name(w)} and connects.` : w < 0 ? 'White can still connect.' : `White plays ${name(w)}, and you can't keep the stones apart.`; }
+    else if (k === 'eye') { w = r.b[target] ? G.decide(r.b, target, W, 'dies', r.ko) : -1; t = w < 0 ? "You can't make two eyes after that." : `White plays ${name(w)}, and now you can't make two eyes.`; }
+    else if (k === 'kil') { w = r.b[target] ? G.decide(r.b, target, W, 'lives', r.ko) : -1; t = w < 0 ? 'White can still live after that.' : `White plays ${name(w)} and makes two eyes.`; }
+    else if (k === 'big') { w = p === q.played ? q.pv?.[0] ?? -1 : reply; t = p === q.played ? "That's the move you played in the game. Try somewhere else." : c ? `${w >= 0 ? `White would play ${name(w)} next. ` : ''}That's about ${plural(Math.max(1, Math.round(c)), 'point')} worse than the best move. ${q.where ? `Try the ${q.where}.` : 'Look for something bigger.'}` : "There's a better move than that."; }
+    else if (k === 'dbl') [w, t] = undouble(r.b, r.ko, q.ok[0]);
     else if (k === 'esc') { w = G.attack(r.b, target, r.ko, 40, 2); t = G.group(r.b, target).l.length === 1 ? `Your stones are still in atari, so White captures them at ${name(w)}.` : `White plays ${name(w)} and can still catch them.`; }
     else if (k === 'danger') { const d = G.doomed(r.b, B, r.ko, 16)[0]; if (d) { w = G.attack(r.b, d.s[0], r.ko, 16, 0); t = `White plays ${name(w)}, and you can't save ${d.s.length === 1 ? 'that stone' : 'those stones'}.`; } else t = "That isn't it."; }
     else { w = G.defend(r.b, target, r.ko, 40, 1); t = w > 0 ? `White plays ${name(w)} and gets away.` : 'White can still get away.'; }
@@ -215,13 +267,14 @@ function puzzle(q, head, onDone) {
       else { bad++; say(b0[p] ? "There's a stone there, so it isn't a liberty." : `${name(p)} isn't directly next to the ringed stones. Diagonals don't count.`, 'oops'); }
       return;
     }
+    if (k === 'fal') { if (q.ok.includes(p)) return win(p); bad++; return say(b0[p] ? "That's a stone. Tap one of the empty points inside the group." : p === q.u ? "That one's real. White can't play there and capture anything." : "That isn't an eye. Look for empty points with black stones on every side.", 'oops'); }
     const r = G.play(b0, p, B, ko0); if (!r) { say(b0[p] ? "There's already a stone there." : "You can't play there. Your stone would have no liberties.", 'oops'); return; }
     let ok = q.ok.includes(p);
     if (!ok && (k === 'lad' || k === 'net')) ok = G.defend(r.b, target, r.ko, 40, 1) < 0;
     if (!ok && k === 'esc') ok = G.group(r.b, target).l.length > 1 && G.attack(r.b, target, r.ko, 40, 2) < 0;
     if (!ok && k === 'big' && p !== q.played) {
       busy = true; acts(); show(r.b, { last: p, ring }); say('Checking that move…', 'think');
-      return Promise.all([F.analyze(q.mv, 100, q.komi), F.analyze([...q.mv, p], 100, q.komi)]).then(([x, y]) => { if (my !== tok) return; const c = F.cost(x, y); c <= Math.max(2, q.loss * .35) ? win(p) : miss(p, c); }, () => { if (my === tok) miss(p); });
+      return Promise.all([F.analyze(q.mv, 100, q.komi), F.analyze([...q.mv, p], 100, q.komi)]).then(([x, y]) => { if (my !== tok) return; const c = F.cost(x, y); c <= Math.max(2, q.loss * .35) ? win(p) : miss(p, c, y.moves[0]?.p ?? -1); }, () => { if (my === tok) miss(p); });
     }
     ok ? win(p) : miss(p);
   };
@@ -229,9 +282,9 @@ function puzzle(q, head, onDone) {
 }
 
 /* A key moment starts by replaying the person's own game up to the move in question. */
-async function recap(q, head, onDone) {
+async function recap(q, head, onDone, stop) {
   const my = ++tok; tap = null; $('title').textContent = head; tag(q);
-  const b = Uint8Array.from(q.b, Number), p = q.played, r = G.play(b, p, B, q.ko), go = () => puzzle(q, head, onDone);
+  const b = Uint8Array.from(q.b, Number), p = q.played, r = G.play(b, p, B, q.ko), go = () => puzzle(q, head, onDone, stop);
   const mine = async () => {
     tok = my; let ended = false;
     show(r.b, { last: p, ring: q.k === 'danger' ? [] : q.ring });
@@ -256,6 +309,14 @@ async function recap(q, head, onDone) {
   if (!skip && my === tok) mine();
 }
 
+/* Puts key moments in the review pile and returns their ids. The oldest finished ones make room. */
+function keep(at, list) {
+  const ids = list.map((q, i) => { const id = `m${at}${i ? '-' + (i + 1) : ''}`; S.cards[id] = { step: 0, due: day() + 1, at: at + i, q: { id, t: -1, ...q } }; return id; });
+  const own = Object.entries(S.cards).filter(([i]) => i[0] === 'm').sort((x, y) => (y[1].step > 3) - (x[1].step > 3) || x[1].at - y[1].at); while (own.length > 90) delete S.cards[own.shift()[0]];
+  return ids;
+}
+const seeKept = n => !n || !run ? 'Next' : n > 1 ? `See ${n} key moments` : 'See the key moment';
+
 /* ---- Atari Go ---- */
 const opening = () => mk(E, E, E, '...OX....', '...XO....', E, E, E, E);
 function atari(onDone) {
@@ -268,12 +329,10 @@ function atari(onDone) {
   function end(win, k, gaveUp) {
     turn = false; tap = null; const id = stamp(); S.games.push({ at: id, lv, win, n, mv });
     if (run) delete run.g;
-    const t = seq.length ? G.turningPoint(seq, win) : null; let kept = null;
-    if (t) { kept = 'm' + id; S.cards[kept] = { step: 0, due: day() + 1, at: id, q: { id: kept, k: t.kind, b: [...t.b].join(''), ko: t.ko, played: t.played, ok: t.ok, t: -1, ring: t.ring, w: t.w, at: t.at, mv: mv.slice(0, t.i * 2), n: t.i * 2 + 1 } }; }
-    const own = Object.entries(S.cards).filter(([i]) => i[0] === 'm').sort((x, y) => x[1].at - y[1].at); while (own.length > 60) delete S.cards[own.shift()[0]];
+    const kept = keep(id, G.turningPoints(seq, win).map(t => ({ k: t.kind, b: [...t.b].join(''), ko: t.ko, played: t.played, ok: t.ok, ring: t.ring, w: t.w, at: t.at, mv: mv.slice(0, t.i * 2), n: t.i * 2 + 1 })));
     save(); const to = level();
     say(gaveUp ? 'You resigned.' : win ? `${k ? `You captured ${plural(k, 'stone')}, so you win.` : 'White has nowhere left to play, so you win.'}${to > lv ? ` You'll play level ${to} next.` : ''}` : `White captured ${plural(k, 'stone')} and wins.${to < lv ? ` You'll play level ${to} next.` : ''}`, win ? 'glad' : 'oops');
-    acts([kept && run ? 'See the key moment' : 'Next', () => { if (my === tok) onDone(kept, win); }, 1]);
+    acts([seeKept(kept.length), () => { if (my === tok) onDone(kept, win); }, 1]);
   }
   async function white() {
     turn = false; await sleep(420); if (my !== tok) return;
@@ -329,22 +388,26 @@ async function fullGame(onDone) {
     } catch (e) { broke(e); }
   }
   async function end(lead) {
-    turn = false; tap = null; const win = lead !== null && lead > 0, at = stamp(); acts(); say('Looking for the key moment…', 'think');
-    const o = { at, lv, win, n: mv.length, mv, t: 'f', s: lead }; S.games.push(o); if (run) { delete run.g; keepRun(); } let kept = null;
+    turn = false; tap = null; const win = lead !== null && lead > 0, at = stamp(); acts(); say('Looking for your biggest mistakes…', 'think');
+    const o = { at, lv, win, n: mv.length, mv, t: 'f', s: lead }; S.games.push(o); if (run) { delete run.g; keepRun(); } let kept = [];
     try {
       const v = await Promise.all(ev.map(e => e?.catch(() => null))), rank = [];
       for (let i = 0; i < mv.length; i += 2) if (mv[i] >= 0 && v[i] && v[i + 1]) rank.push([F.cost(v[i], v[i + 1]), i]);
-      rank.sort((x, y) => y[0] - x[0]); let top = null;
-      for (const [c, i] of rank.slice(0, 3)) { if (c < 4) break; const x = await F.analyze(mv.slice(0, i), 160, k), y = await F.analyze(mv.slice(0, i + 1), 160, k), z = F.cost(x, y); if (z > (win ? 8 : 4) && (!top || z > top.z)) top = { z, i, x, y }; }
-      if (top) {
-        const { z, i, x, y } = top, r = F.replay(mv.slice(0, i)), best = x.moves[0], after = await F.analyze([...mv.slice(0, i), best.p], 100, k), d = F.difference(r.b, after.own, y.own), sort = d.lost.length ? 'lost' : d.missed.length ? 'missed' : 'big';
-        const ok = x.moves.filter((m, j) => m.p >= 0 && m.p !== mv[i] && (!j || (m.visits >= 6 && x.moves[0].lead - m.lead < Math.max(1.5, z * .2)))).map(m => m.p), pt = s => /^pass$/i.test(s) ? -1 : (9 - +s.slice(1)) * 9 + 'ABCDEFGHJ'.indexOf(s[0]);
-        if (ok.length) { kept = 'm' + at; S.cards[kept] = { step: 0, due: day() + 1, at, q: { id: kept, k: 'big', b: [...r.b].join(''), ko: r.ko, played: mv[i], ok, t: -1, ring: sort === 'lost' ? d.lost : sort === 'missed' ? d.missed : [], sort, where: d.where, loss: z, pv: (y.moves[0]?.pv || []).slice(0, 5).map(pt), mv: mv.slice(0, i), n: i + 1, komi: k } }; }
+      rank.sort((x, y) => y[0] - x[0]); const top = [], list = [];
+      /* look harder at the likeliest mistakes, then keep the worst three that are not about the same moment */
+      for (const [c, i] of rank.slice(0, 6)) { if (c < 4) break; const x = await F.analyze(mv.slice(0, i), 160, k), y = await F.analyze(mv.slice(0, i + 1), 160, k), z = F.cost(x, y); if (!live()) return save(); if (z > (win ? 8 : 4)) top.push({ z, i, x, y }); }
+      const pt = s => /^pass$/i.test(s) ? -1 : (9 - +s.slice(1)) * 9 + 'ABCDEFGHJ'.indexOf(s[0]);
+      for (const { z, i, x, y } of top.sort((p, q) => q.z - p.z)) {
+        if (list.length > 2) break; if (list.some(q => Math.abs(q.n - 1 - i) < 5)) continue;
+        const r = F.replay(mv.slice(0, i)), after = await F.analyze([...mv.slice(0, i), x.moves[0].p], 100, k), d = F.difference(r.b, after.own, y.own), sort = d.lost.length ? 'lost' : d.missed.length ? 'missed' : 'big';
+        const ok = x.moves.filter((m, j) => m.p >= 0 && m.p !== mv[i] && (!j || (m.visits >= 6 && x.moves[0].lead - m.lead < Math.max(1.5, z * .2)))).map(m => m.p);
+        if (ok.length) list.push({ k: 'big', b: [...r.b].join(''), ko: r.ko, played: mv[i], ok, ring: sort === 'lost' ? d.lost : sort === 'missed' ? d.missed : [], sort, where: d.where, loss: z, pv: (y.moves[0]?.pv || []).slice(0, 5).map(pt), mv: mv.slice(0, i), n: i + 1, komi: k });
       }
+      kept = keep(at, list.sort((p, q) => p.n - q.n));
     } catch {}
     save(); if (!live()) return; const to = fullLevel(), t = to !== lv ? ` You'll play level ${to} next.` : '';
-    say((lead === null ? 'You resigned.' : win ? `You won by ${String(lead).replace(".5", "½").replace(/^0/, "")} points.` : `White won by ${String(-lead).replace(".5", "½").replace(/^0/, "")} points.`) + t + (kept ? '' : " There wasn't one big mistake to review."), win ? 'glad' : 'calm');
-    acts([kept && run ? 'See the key moment' : 'Next', () => { if (live()) onDone(kept, win); }, 1]);
+    say((lead === null ? 'You resigned.' : win ? `You won by ${String(lead).replace(".5", "½").replace(/^0/, "")} points.` : `White won by ${String(-lead).replace(".5", "½").replace(/^0/, "")} points.`) + t + (kept.length ? '' : " There weren't any big mistakes to review."), win ? 'glad' : 'calm');
+    acts([seeKept(kept.length), () => { if (live()) onDone(kept, win); }, 1]);
   }
   tap = move;
   if (mv.length > 1 && mv.at(-1) === -1 && mv.at(-2) === -1) count(); else if (mv.length % 2) white();
@@ -373,18 +436,18 @@ function next() {
   if (!s) return done();
   const go = () => { run.i++; keepRun(); next(); }, i = s.k && idea(s.k);
   if (s.t === 'demo') {
-    const st = i.steps?.[s.s], q = st ? { k: i.k, b: [...st.b].join(''), t: at(st.t), ok: i.k === 'lib' ? G.group(st.b, at(st.t)).l : st.ok.map(at), say: st.say, demo: 1 } : { ...byId[s.id], say: i.intro };
+    const st = i.steps?.[s.s], q = st ? { k: i.k, b: [...st.b].join(''), t: at(st.t), u: st.u && at(st.u), ok: i.k === 'lib' ? G.group(st.b, at(st.t)).l : st.ok.map(at), say: st.say, demo: 1 } : { ...byId[s.id], say: i.intro };
     puzzle(q, i.name, go);
   } else if (s.t === 'puz') { const q = byId[s.id] || S.cards[s.id]?.q; if (!q) return go(); (q.mv ? recap : puzzle)(q, q.mv ? 'Key moment from your game' : s.ph === 0 ? 'Review' : idea(q.k)?.name || 'Key moment', ok => { grade(s.id, ok); go(); }); }
   else if (s.t === 'learnt') { S.ideas[s.k] = S.ideas[s.k] || stamp(); save(); go(); }
-  else if (s.t === 'game' || s.t === 'full') (s.t === 'full' ? fullGame : atari)((kept, win) => { run.win = win; if (kept) run.q.push({ t: 'keep', id: kept, ph: 3 }); go(); });
-  else if (s.t === 'keep') { const q = S.cards[s.id]?.q; if (!q) return go(); recap(q, 'Key moment', () => { run.kept = 1; go(); }); }
+  else if (s.t === 'game' || s.t === 'full') (s.t === 'full' ? fullGame : atari)((kept, win) => { run.win = win; run.kept = kept.length; kept.forEach((id, i) => run.q.push({ t: 'keep', id, ph: 3, n: kept.length > 1 ? ` ${i + 1} of ${kept.length}` : '' })); go(); });
+  else if (s.t === 'keep') { const q = S.cards[s.id]?.q; if (!q) return go(); recap(q, 'Key moment' + (s.n || ''), go, run.i < run.q.length - 1 && (() => { run.i = run.q.length; keepRun(); next(); })); }
 }
 function done() {
   tap = null; tok++; const full = run.kind === 'day', kept = run.kept, taught = [...run.q].reverse().find(s => s.t === 'learnt'), played = run.q.some(s => s.t === 'game' || s.t === 'full'), again = run.q.some(s => s.t === 'full') ? 'full' : 'game';
   if (full && !S.days.includes(day())) { S.days.push(day()); save(); }
   show(new Uint8Array(A)); tag(); $('title').textContent = full ? 'Done for today' : 'Done';
-  const bits = []; if (taught) bits.push(`You finished the ${idea(taught.k).name.toLowerCase()} lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push("You'll see the key moment again in tomorrow's review."); if (!bits.length) bits.push("That's all of them.");
+  const bits = []; if (taught) bits.push(`You finished the “${idea(taught.k).name}” lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push(`You'll see the key moment${kept > 1 ? 's' : ''} again in tomorrow's review.`); if (!bits.length) bits.push("That's all of them.");
   say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]);
   run = null; keepRun();
 }
@@ -395,11 +458,11 @@ function syncText() {
   $('sync').textContent = { cloud: "Your progress is saved to your Claude account, so you'll see it anywhere you're signed in.", code: 'Your progress syncs to every device that uses your code.', local: 'Your progress is only saved in this browser.', stuck: "Your progress is saved in this browser, but syncing isn't working right now. It'll try again after your next move.", none: "This browser isn't letting Goxira save. Copy a backup before you close the page." }[sync];
 }
 /* The diagram beside today's idea, drawn to the design system's board standard. */
-const FIG = { lib: 'This stone has four liberties.', cap: 'The white stone is in atari.', esc: 'The black stone is in atari.', dbl: 'Find the double atari.', lad: 'Capture the ringed stone in a ladder.', net: 'Trap the ringed stone in a net.' };
+const FIG = { lib: 'This stone has four liberties.', cap: 'The white stone is in atari.', esc: 'The black stone is in atari.', dbl: 'Find the double atari.', lad: 'Capture the ringed stone in a ladder.', net: 'Trap the ringed stone in a net.', con: 'Connect the ringed stones.', cut: 'Cut the ringed stones apart.', eye: 'Black needs two eyes.', fal: 'One of these eyes is false.', kil: 'Stop White from making two eyes.' };
 function figure(i) {
   const st = i.steps?.[0], q = st ? null : PROB.find(p => p.k === i.k); if (!st && !q) return;
-  const b = st ? st.b : Uint8Array.from(q.b, Number), t = st ? at(st.t) : q.t;
-  $('figure').innerHTML = goban(b, { ring: t >= 0 && i.k !== 'lib' ? [t] : [], mark: i.k === 'lib' ? G.group(b, t).l : [] });
+  const b = st ? st.b : Uint8Array.from(q.b, Number), t = st ? at(st.t) : q.t, u = st ? st.u && at(st.u) : q.u;
+  $('figure').innerHTML = goban(b, { ring: i.k === 'lib' ? [] : rings(b, i.k, t, u), mark: i.k === 'lib' ? G.group(b, t).l : [] });
   $('figcap').textContent = FIG[i.k];
 }
 function goban(b, { ring = [], mark = [] } = {}) {
@@ -424,13 +487,13 @@ function view() {
   $('notice').hidden = true; confirmTwice = false;
 }
 function home() {
-  const n = nextIdea(), d = due().length, l = level(), w = wins(), did = S.days.includes(day()), stage = !n && w >= 3;
+  const n = nextIdea(), d = due().length, l = level(), w = wins(), did = S.days.includes(day());
   $('today').textContent = run ? 'Continue' : did ? 'Start another session' : "Start today's session";
   $('headline').textContent = run ? 'Pick up where you left off' : n ? n.name : 'Mixed practice';
   $('notice').hidden = true; confirmTwice = false; figure(n || IDEAS[0]);
-  $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + (stage ? "You've finished the Capture stage. The next one isn't ready yet, so here are some problems on the things you find hardest, then a game." : n ? 'A short lesson with a few problems, then a quick game. It takes about ten minutes.' : 'A few problems on the things you find hardest, then a quick game.');
-  $('ideas').innerHTML = IDEAS.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Finished', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('');
-  $('learned').textContent = `${IDEAS.filter(i => S.ideas[i.k]).length} / ${IDEAS.length} finished`;
+  $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + (n ? 'A short lesson with a few problems, then a quick game. It takes about ten minutes.' : 'A few problems on the things you find hardest, then a quick game.');
+  $('stages').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), num = L.filter(i => S.ideas[i.k]).length;
+    return `<section><div class="gx-stage-header"><h2 class="gx-h2">Stage ${s + 1}: ${title}</h2><span class="gx-kicker gx-num">${num} / ${L.length} finished</span></div><div class="gx-stage-grid">${L.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Finished', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('')}</div></section>`; }).join('');
   $('lvsay').textContent = `Level ${l} of 9. ${G.LEVELS[l].say}.`; $('lv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
   $('lvnote').textContent = 'The first player to capture anything wins. A game takes a few minutes.';
   const dots = (l, w) => l.slice(-10).map(g => `<i class="gx-stone-dot gx-stone-dot--${g.win ? 'done' : 'open'}" title="${g.win ? 'Won' : 'Lost'} at level ${+g.lv}"></i>`).join('') + (l.length ? `<span>${plural(w, 'win')} in ${plural(l.length, 'game')}</span>` : '');
@@ -454,7 +517,7 @@ async function start() {
   $('justplay').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'game', ph: 2 }] }));
   $('playfull').onclick = () => run?.g?.f ? begin(run) : replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'full', ph: 2 }] }));
   $('revnow').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: due().slice(0, 10).map(id => ({ t: 'puz', id, ph: 0 })) }));
-  $('ideas').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) replaceRun(() => begin({ kind: 'extra', i: 0, q: S.ideas[k] ? unseen(k, 5).map(id => ({ t: 'puz', id, ph: 1 })) : learn(idea(k)) })); };
+  $('stages').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) replaceRun(() => begin({ kind: 'extra', i: 0, q: S.ideas[k] ? unseen(k, 5).map(id => ({ t: 'puz', id, ph: 1 })) : learn(idea(k)) })); };
   $('quit').onclick = leave;
   const B0 = $('board'), pt = e => { const r = B0.getBoundingClientRect(), f = v => Math.round((v * 100 - 8) / 10.5), x = f((e.clientX - r.left) / r.width), y = f((e.clientY - r.top) / r.height * 1.02); return x >= 0 && y >= 0 && x < 9 && y < 9 ? y * 9 + x : -1; };
   let down = false; const g = p => { if (p !== ghost) { ghost = p; draw(); } };
@@ -466,7 +529,7 @@ async function start() {
   B0.onkeydown = e => { const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); $('say').textContent = `${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`; e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
   $('bcopy').onclick = async () => { const t = JSON.stringify(S); $('code').value = t; try { await navigator.clipboard.writeText(t); $('bmsg').textContent = "Copied. Paste it somewhere safe."; } catch { $('code').select(); $('bmsg').textContent = "Couldn't copy it automatically. Your backup is in the box above."; } };
   $('brest').onclick = () => { let o = null; try { o = JSON.parse($('code').value); } catch {} if (!valid(o)) return $('bmsg').textContent = "That isn't a Goxira backup."; S = merge(S, o); save(); home(); $('bmsg').textContent = 'Restored.'; };
-  let sure = false; $('wipe').onclick = () => { if (!sure) { sure = true; $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; return; } sure = false; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
+  const wipeTwice = twice(); $('wipe').onclick = () => { if (!wipeTwice(() => { $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; })) return; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
   window.claude?.hot?.snapshot?.(() => ({ open: !$('work').hidden }));
   const reopen = d => { if (d?.open && run) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
   connect();

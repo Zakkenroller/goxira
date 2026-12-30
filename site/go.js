@@ -157,16 +157,35 @@ function certain(b, t, ko, depth = 40) {
   }
   return true;
 }
-/* The Black move worth looking at again after an Atari Go game, or null.
+/* The best try for the owner of the group at t, which is in atari or short of liberties.
+   safe is true when the other side can no longer catch it. null when nothing gains a second liberty. */
+function rescue(b, t, ko = -1) {
+  const c = b[t], foe = other(c), g = group(b, t), tries = new Set(g.l);
+  for (const s of g.s) for (const n of NB[s]) if (b[n] === foe) { const h = group(b, n); if (h.l.length === 1) tries.add(h.l[0]); }
+  let best = null;
+  for (const p of tries) {
+    const r = play(b, p, c, ko); if (!r) continue;
+    const n = group(r.b, t).l.length; if (n < 2) continue;
+    const m = { p, safe: n > 2 || attack(r.b, t, r.ko, 40, 1) < 0, n, cap: r.cap.length };
+    if (!best || (m.safe - best.safe || (m.cap > 0) - (best.cap > 0) || m.n - best.n) > 0) best = m;
+  }
+  return best;
+}
+
+/* The Black moves worth looking at again after an Atari Go game, oldest first, at most max of them.
    seq is [{b, ko, p}], the position before each Black move and the move played.
-   A won game gives only captures that were missed; a lost one also gives the move that let White win stones. */
-function turningPoint(seq, won) {
-  let wide = null;
-  for (let i = seq.length - 1; i >= 0; i--) {
+   A won game gives only captures that were missed; a lost one also gives moves that let White win stones. */
+function turningPoints(seq, won, max = 3) {
+  const found = [], prey0 = new Set(); let wide = null, lastDanger = 1e9;
+  for (let i = seq.length - 1; i >= 0 && found.length < max; i--) {
     const { b, ko, p } = seq[i];
     const prey = groups(b, W).filter(g => g.l.length === 1 && g.l[0] !== ko), eat = [...new Set(prey.map(g => g.l[0]))];
-    if (eat.length && !eat.includes(p)) return { kind: 'missed', i, b, ko, played: p, ok: eat, ring: prey.flatMap(g => g.s) };
-    if (won) continue;
+    if (eat.length && !eat.includes(p)) {
+      /* missing the same stones for several turns is one mistake */
+      const ring = prey.flatMap(g => g.s); if (!ring.some(q => prey0.has(q))) found.push({ kind: 'missed', i, b, ko, played: p, ok: eat, ring });
+      for (const q of ring) prey0.add(q); continue;
+    }
+    if (won || lastDanger - i < 3) continue;
     const r = play(b, p, B, ko); if (!r) continue;
     let hit = null;
     for (const g of doomed(r.b, B, r.ko, 16)) {
@@ -177,11 +196,110 @@ function turningPoint(seq, won) {
     const ok = safeMoves(b, B, ko);
     if (!ok.length || ok.includes(p)) continue;
     const t = { kind: 'danger', i, b, ko, played: p, ok, w: hit.w, at: hit.g.s[0], ring: hit.g.s.filter(s => b[s] === B) };
-    if (ok.length <= 14) return t;
-    wide = wide || t;
+    if (ok.length <= 14) { found.push(t); lastDanger = i; } else wide = wide || t;
   }
-  return wide;
+  return found.length ? found.reverse() : wide ? [wide] : [];
 }
 
-root.Go = { N, A, B, W, NB, other, name, group, groups, play, legal, attack, defend, doomed, safeMoves, certain, LEVELS, pick, turningPoint };
+/* ---- Connecting and cutting ----
+   joins():  the owner of t and u moves. Can it link them within d moves, whatever the other side does? Returns the move, or -1.
+   severs(): the other side moves. Can it stop that? Returns the move, 81 for "already apart", or -1. */
+function between(b, t, u) {
+  const a = group(b, t), c = group(b, u), foe = other(b[t]), near = (p, g) => g.s.some(s => Math.abs(s % N - p % N) < 3 && Math.abs(((s / N) | 0) - ((p / N) | 0)) < 3), r = new Set();
+  for (const g of [a, c]) {
+    for (const p of g.l) { r.add(p); for (const n of NB[p]) if (!b[n]) r.add(n); }
+    for (const s of g.s) for (const n of NB[s]) if (b[n] === foe) { const h = group(b, n); if (h.l.length < 3) for (const p of h.l) r.add(p); }
+  }
+  const both = [...r].filter(p => near(p, a) && near(p, c)), touch = p => +a.l.includes(p) + c.l.includes(p);
+  return both.sort((p, q) => touch(q) - touch(p));
+}
+function joins(b, t, u, ko = -1, d = 5, memo = new Map()) {
+  if (d < 1) return -1;
+  const k = 'j' + d + ':' + ko + ':' + b.join(''); if (memo.has(k)) return memo.get(k);
+  let z = -1;
+  for (const p of between(b, t, u)) {
+    const r = play(b, p, b[t], ko); if (!r) continue;
+    const g = group(r.b, t);
+    if (g.s.includes(u) ? g.l.length > 1 : d > 2 && severs(r.b, t, u, r.ko, d - 1, memo) < 0) { z = p; break; }
+  }
+  memo.set(k, z); return z;
+}
+function severs(b, t, u, ko = -1, d = 5, memo = new Map()) {
+  if (group(b, t).s.includes(u)) return -1;
+  if (d < 2) return A;
+  const k = 's' + d + ':' + ko + ':' + b.join(''); if (memo.has(k)) return memo.get(k);
+  const c = other(b[t]); let z = -1;
+  for (const p of [...between(b, t, u), -1]) {
+    const r = p < 0 ? { b, ko: -1 } : play(b, p, c, ko); if (!r) continue;
+    if (!r.b[t] || !r.b[u] || joins(r.b, t, u, r.ko, d - 1, memo) < 0) { z = p < 0 ? A : p; break; }
+  }
+  memo.set(k, z); return z;
+}
+
+/* ---- Life and death ----
+   settled(): is the chain at t alive even if its owner never answers again (Benson's rule: two eyes that cannot be broken)? */
+function settled(b, t) {
+  const c = b[t]; if (!c) return false;
+  let X = groups(b, c), R = []; const of = new Int16Array(A).fill(-1); X.forEach((g, i) => { for (const s of g.s) of[s] = i; });
+  const seen = new Uint8Array(A);
+  for (let p = 0; p < A; p++) if (b[p] !== c && !seen[p]) {
+    const q = [p], rim = new Set(); seen[p] = 1;
+    for (let i = 0; i < q.length; i++) for (const n of NB[q[i]]) if (b[n] === c) rim.add(of[n]); else if (!seen[n]) { seen[n] = 1; q.push(n); }
+    const e = q.filter(z => !b[z]); R.push({ rim, eye: new Set([...rim].filter(x => e.every(z => NB[z].some(n => of[n] === x)))) });
+  }
+  let live = new Set(X.map((_, i) => i));
+  for (;;) {
+    const n = new Set([...live].filter(i => R.filter(r => r.eye.has(i)).length > 1));
+    const k = R.filter(r => [...r.rim].every(i => n.has(i)));
+    if (n.size === live.size && k.length === R.length) return live.has(of[t]);
+    live = n; R = k; if (!live.has(of[t])) return false;
+  }
+}
+/* The points that matter to a walled-in group: what it can reach, plus enemy stones cut off inside. */
+function inside(b, t) {
+  const foe = other(b[t]), q = [t], F = new Set(q);
+  for (let i = 0; i < q.length; i++) for (const n of NB[q[i]]) if (b[n] !== foe && !F.has(n)) { F.add(n); q.push(n); }
+  const r = new Set(q.filter(p => !b[p]));
+  for (const g of groups(b, foe)) if (g.l.length && g.l.every(p => F.has(p))) for (const s of g.s) r.add(s);
+  return [...r];
+}
+/* Does the group at t live? turn is who moves next. Kos, sekis and repeats count for whoever lean favours
+   (1 the attacker, -1 the owner), so an answer that is the same both ways does not depend on them. */
+function lives(b, t, turn, ko, room, lean, passed = false, memo = new Map()) {
+  if (!b[t]) return false;
+  const k = turn + (passed ? 'p' : '') + ko + ':' + b.join(''); if (memo.has(k)) return memo.get(k);
+  if (settled(b, t)) { memo.set(k, true); return true; }
+  const own = b[t], mine = turn === own; memo.set(k, lean < 0);
+  const free = mine ? lean < 0 : lean > 0; let z = !mine;
+  for (const p of room) {
+    if (b[p]) continue; const r = play(b, p, turn, free ? -1 : ko); if (!r) continue;
+    if (lives(r.b, t, other(turn), r.ko, room, lean, false, memo) === mine) { z = mine; break; }
+  }
+  if (z !== mine) { const v = passed ? lean < 0 : lives(b, t, other(turn), -1, room, lean, true, memo); if (v === mine) z = mine; }
+  memo.set(k, z); return z;
+}
+/* 'lives', 'dies' or 'unclear' (a ko or a seki decides it). */
+function fate(b, t, turn, ko = -1, room = inside(b, t)) {
+  if (room.length > 10) return 'unclear';
+  const x = lives(b, t, turn, ko, room, 1), y = lives(b, t, turn, ko, room, -1);
+  return x && y ? 'lives' : !x && !y ? 'dies' : 'unclear';
+}
+/* A move for turn that reaches the wanted fate, or -1. */
+function decide(b, t, turn, want, ko = -1, room = inside(b, t)) {
+  for (const p of room) { if (b[p]) continue; const r = play(b, p, turn, ko); if (r && (r.b[t] ? fate(r.b, t, other(turn), r.ko, room) : 'dies') === want) return p; }
+  return -1;
+}
+
+/* ---- Eyes ----
+   Empty points surrounded by one colour: real when a single chain surrounds it, false when a chain beside it has no other liberty. */
+function eyes(b, c) {
+  const r = [];
+  for (let p = 0; p < A; p++) if (!b[p] && NB[p].every(n => b[n] === c)) {
+    const first = group(b, NB[p][0]).s, whole = NB[p].every(n => first.includes(n)), weak = NB[p].find(n => group(b, n).l.length === 1);
+    r.push({ p, real: whole && weak === undefined, false: !whole && weak !== undefined });
+  }
+  return r;
+}
+
+root.Go = { N, A, B, W, NB, other, name, group, groups, play, legal, attack, defend, doomed, safeMoves, certain, rescue, LEVELS, pick, turningPoints, joins, severs, between, settled, inside, lives, fate, decide, eyes };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
