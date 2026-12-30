@@ -18,7 +18,7 @@
 .gx-nav-link{min-height:44px;display:inline-flex;align-items:center}
 /* components.css hides the links below 900px but shows the tabs only below 768px; this closes the gap */
 @media(min-width:768px){.gx-nav-desktop{display:flex}}
-.gx-mobile-tabs{grid-template-columns:repeat(3,1fr)}
+
 .gx-lesson-cell{border-width:0 1px 1px 0;border-style:solid;border-color:var(--border-hairline);font:inherit;text-align:left;cursor:pointer;width:100%}
 /* six lessons: three columns leave no empty cells */
 @media(min-width:961px){.gx-stage-grid{grid-template-columns:repeat(3,1fr)}}
@@ -34,6 +34,10 @@ figcaption{font-size:var(--text-sm);color:var(--ink-secondary);border-top:1px so
 .notice{border-left:2px solid var(--accent-vermilion);background:var(--bg-surface);padding:var(--space-3) var(--space-4);margin-top:var(--space-5)}
 .prose{color:var(--ink-secondary);max-width:var(--measure-reading)}.block{display:grid;gap:var(--space-4);justify-items:start;align-content:start}.block>*{max-width:100%}
 .two{display:grid;gap:var(--space-8)}@media(min-width:768px){.two{grid-template-columns:1fr 1fr}.two>*+*{border-left:1px solid var(--border-hairline);padding-left:var(--space-8)}}
+@media(min-width:1000px){.three{grid-template-columns:repeat(3,1fr);gap:var(--space-6)}.three>*+*{padding-left:var(--space-6)}}@media(min-width:768px) and (max-width:999px){.three{grid-template-columns:1fr}.three>*+*{border-left:0;padding-left:0}}
+.topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));column-gap:var(--space-6)}.topic{display:flex;align-items:center;gap:var(--space-3);min-height:52px;padding:var(--space-2) 0;background:none;border:0;border-bottom:1px solid var(--border-hairline);font:inherit;color:inherit;text-align:left;cursor:pointer}.topic:hover .gx-lesson-title{color:var(--accent-vermilion)}.topic .gx-lesson-title{margin:0}.topic-note{flex:1;font-size:var(--text-sm);color:var(--ink-secondary)}.topic-num{font-size:var(--text-sm);color:var(--ink-secondary)}
+.control{display:grid;gap:6px}.cbar{display:flex;height:10px;border:1px solid var(--ink-muted)}.cbar .b{background:var(--stone-black)}.cbar .o{background:var(--goban-wood)}.cbar .w{background:var(--stone-white)}#ctext{font-size:var(--text-sm);color:var(--ink-secondary)}
+.tools{gap:var(--space-2) var(--space-5)}.switch{display:inline-flex;align-items:center;gap:10px;min-height:44px;background:none;border:0;padding:0;font:inherit;font-size:var(--text-sm);color:var(--ink-primary);cursor:pointer}.switch::before{content:"";width:16px;height:16px;border:1px solid var(--ink-muted);border-radius:2px}.switch[aria-pressed=true]::before{background:var(--ink-primary);border-color:var(--ink-primary);outline:2px solid var(--bg-canvas);outline-offset:-4px}
 .lv{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;width:100%}.lv i{height:6px;background:var(--border-hairline)}.lv i.on{background:var(--ink-primary)}
 .dots{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:var(--text-sm);color:var(--ink-secondary)}.dots span{margin-left:6px}.dots:empty{display:none}
 #stats{display:grid;grid-template-columns:1fr auto;border-top:1px solid var(--border-strong);width:100%}#stats>*{padding:var(--space-3) 0;border-bottom:1px solid var(--border-hairline)}#stats dt{color:var(--ink-secondary)}#stats dd{text-align:right;font-size:var(--text-sm);line-height:1.8}
@@ -57,7 +61,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
 <body>
 <header class="gx-header"><div class="gx-container gx-header-inner">
   <a class="gx-brand" href="#study" data-view="study"><img src="assets/brand/hanko-seal.svg" width="24" height="24" alt=""><span>GOXIRA</span></a>
-  <nav class="gx-nav-desktop" aria-label="Main"><a class="gx-nav-link" href="#study" data-view="study">Study</a><a class="gx-nav-link" href="#board" data-view="board">Board</a><a class="gx-nav-link" href="#profile" data-view="profile">Profile</a></nav>
+  <nav class="gx-nav-desktop" aria-label="Main"><a class="gx-nav-link" href="#study" data-view="study">Study</a><a class="gx-nav-link" href="#puzzles" data-view="puzzles">Puzzles</a><a class="gx-nav-link" href="#board" data-view="board">Board</a><a class="gx-nav-link" href="#profile" data-view="profile">Profile</a></nav>
   <div class="gx-header-actions"><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
 </div></header>
 
@@ -73,11 +77,16 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
     <div class="stages" id="stages"></div>
     <section class="block"><h2 class="gx-h3">Review</h2><p class="prose" id="pile"></p><button class="gx-btn gx-btn-secondary" type="button" id="revnow">Review now</button></section>
   </div>
+  <div class="view" id="view-puzzles" hidden>
+    <section class="block"><p class="gx-kicker">Puzzles</p><h1 class="gx-display">Practice</h1><p class="gx-lead">A mixed set has ten puzzles, with more from the topics you find hardest. Anything you miss comes back for review.</p><button class="gx-btn gx-btn-primary" type="button" id="mixed">Start a mixed set</button></section>
+    <section><div class="gx-stage-header"><h2 class="gx-h2">By topic</h2><span class="gx-kicker">Solved</span></div><div class="topics" id="topics"></div></section>
+  </div>
   <div class="view" id="view-board" hidden>
-    <section class="block"><p class="gx-kicker">Board</p><h1 class="gx-display">Play a game</h1><p class="gx-lead">Your opponent gets a level harder each time you win and a level easier each time you lose.</p></section>
-    <div class="two">
+    <section class="block"><p class="gx-kicker">Board</p><h1 class="gx-display">Play a game</h1><p class="gx-lead">Start with Atari Go and work your way up to the full game. Your opponent moves up a level when you win and down a level when you lose.</p></section>
+    <div class="two three">
       <section class="block"><h2 class="gx-h2">Atari Go</h2><p class="prose" id="lvnote"></p><p id="lvsay"></p><div class="lv" id="lv" aria-hidden="true"></div><div class="dots" id="dots"></div><button class="gx-btn gx-btn-primary" type="button" id="justplay">Play Atari Go</button></section>
-      <section class="block"><h2 class="gx-h2">Full 9×9 game</h2><p class="prose">The player who controls more of the board wins. A game takes 10 to 20 minutes.</p><p id="flvsay"></p><div class="lv" id="flv" aria-hidden="true"></div><div class="dots" id="fdots"></div><button class="gx-btn gx-btn-primary" type="button" id="playfull">Play a full game</button></section>
+      <section class="block"><h2 class="gx-h2">Capture Five</h2><p class="prose">The first to capture five stones wins. You can give up a stone or two to save more.</p><p id="cvsay"></p><div class="lv" id="cv" aria-hidden="true"></div><div class="dots" id="cdots"></div><button class="gx-btn gx-btn-primary" type="button" id="playfive">Play Capture Five</button></section>
+      <section class="block"><h2 class="gx-h2">Full 9×9 game</h2><p class="prose">The player who controls more of the board wins. A coach can warn you about bad moves and show you who controls what.</p><p id="flvsay"></p><div class="lv" id="flv" aria-hidden="true"></div><div class="dots" id="fdots"></div><button class="gx-btn gx-btn-primary" type="button" id="playfull">Play a full game</button></section>
     </div>
   </div>
   <div class="view" id="view-profile" hidden>
@@ -98,14 +107,15 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
   <div class="bar"><button class="gx-btn gx-btn-secondary" type="button" id="quit" aria-label="Leave"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg><span>Leave</span></button><div class="phase" id="phase"></div><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
   <div class="stage">
     <div class="boardbox"><svg id="board" viewBox="0 0 100 102" tabindex="0" role="application" aria-label="Go board, 9 by 9. Use the arrow keys to move and Enter to play."></svg></div>
-    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="48" height="48" alt=""><div><p class="gx-kifu-move gx-num" id="tag" hidden></p><p id="say" role="status" aria-live="polite"></p></div></div><div class="row" id="acts"></div></div>
+    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="48" height="48" alt=""><div><p class="gx-kifu-move gx-num" id="tag" hidden></p><p id="say" role="status" aria-live="polite"></p></div></div><div class="control" id="control" hidden><div class="cbar" id="cbar" aria-hidden="true"></div><p class="gx-num" id="ctext"></p></div><div class="row" id="acts"></div><div class="row tools" id="tools" hidden></div></div>
   </div>
 </section>
 
-<nav class="gx-mobile-tabs" aria-label="Main"><a class="gx-tab-item" href="#board" data-view="board"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Board</span></a><a class="gx-tab-item" href="#study" data-view="study"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg><span>Study</span></a><a class="gx-tab-item" href="#profile" data-view="profile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profile</span></a></nav>
+<nav class="gx-mobile-tabs" aria-label="Main"><a class="gx-tab-item" href="#study" data-view="study"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg><span>Study</span></a><a class="gx-tab-item" href="#puzzles" data-view="puzzles"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg><span>Puzzles</span></a><a class="gx-tab-item" href="#board" data-view="board"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Board</span></a><a class="gx-tab-item" href="#profile" data-view="profile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profile</span></a></nav>
 
 <script src="go.js"></script>
 <script src="full.js"></script>
+<script src="coach.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
