@@ -49,7 +49,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
 #board{--line:var(--goban-grid);--ink:var(--goban-grid);--red:#B83B2A;width:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;font-family:var(--font-mono)}
 #board:focus:not(:focus-visible){outline:none}.boardbox{background:var(--goban-wood);border:1px solid var(--goban-wood-edge);padding:2%}
 .side{display:grid;gap:var(--space-4);align-content:start}#note{border-left:2px solid var(--border-strong);max-width:none}#note[data-mood=glad]{border-left-color:var(--state-correct)}#note[data-mood=oops]{border-left-color:var(--state-mistake)}
-#say{min-height:4.8em}#acts .gx-btn{flex:1 1 auto;font-size:1rem}
+#note{display:grid;grid-template-columns:48px 1fr;gap:var(--space-4);align-items:start}#say{min-height:4.8em}#acts .gx-btn{flex:1 1 auto;font-size:1rem}
 @media(max-width:767px){.working .gx-header,.working .gx-mobile-tabs{display:none}body.working{padding-bottom:env(safe-area-inset-bottom,0px)}.bar [data-theme-toggle]{display:inline-flex;margin-left:auto}.stage{padding-top:var(--space-2)}#note{padding:var(--space-3) var(--space-4)}}
 @media(min-width:768px){.stage{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:var(--space-6);padding-top:var(--space-5)}.boardbox{width:100%;max-width:calc(100dvh - 180px);justify-self:center}}
 </style>
@@ -66,7 +66,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
   <p class="notice" id="notice" role="status" hidden></p>
   <div class="view" id="view-study">
     <section class="hero">
-      <div class="copy"><p class="gx-kicker"><span class="gx-stone-dot gx-stone-dot--active"></span>Today's session</p>
+      <div class="copy"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="72" height="72" alt="Goxira, a small horned kaiju holding a white Go stone"><p class="gx-kicker"><span class="gx-stone-dot gx-stone-dot--active"></span>Today's session</p>
         <h1 class="gx-display" id="headline">Learn Go on a small board.</h1><p class="gx-lead" id="hello"></p>
         <div class="actions"><button class="gx-btn gx-btn-primary" type="button" id="today">Start today's session</button><a class="gx-btn gx-btn-bracket" href="#board">Just play a game</a></div></div>
       <figure><div id="figure"></div><figcaption id="figcap"></figcaption></figure>
@@ -99,7 +99,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
   <div class="bar"><button class="gx-btn gx-btn-secondary" type="button" id="quit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg>Leave</button><div class="phase" id="phase"></div><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
   <div class="stage">
     <div class="boardbox"><svg id="board" viewBox="0 0 100 102" tabindex="0" role="application" aria-label="Go board, 9 by 9. Use the arrow keys to move and Enter to play."></svg></div>
-    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><p id="say" role="status" aria-live="polite"></p></div><div class="row" id="acts"></div></div>
+    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="48" height="48" alt=""><p id="say" role="status" aria-live="polite"></p></div><div class="row" id="acts"></div></div>
   </div>
 </section>
 
