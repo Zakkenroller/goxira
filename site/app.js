@@ -161,7 +161,7 @@ function draw() {
   for (let i = 0; i < 9; i++) h += `<text x="${P(i)}" y="100.6" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="1.2" y="${P(i)}" text-anchor="middle" dominant-baseline="central">${9 - i}</text>`;
   for (let p = 0; p < A; p++) if (V.b[p]) h += disc(p, V.b[p]);
   /* control map: bigger squares are surer; on a stone it means the other side is likely to take it */
-  if (V.own) V.own.forEach((o, p) => { const s = Math.abs(o), w = o > 0 ? B : W; if (s > .4 && V.b[p] !== w) h += square(p, 3.2 + (s - .4) * 3, `var(--katago-own-${w === B ? 'black' : 'white'})`, `stroke="var(--stone-${w === B ? 'black' : 'white'})" stroke-width=".25" stroke-opacity=".7"`); });
+  if (V.own) V.own.forEach((o, p) => { const s = Math.abs(o), w = o > 0 ? B : W; if (s > .5 && V.b[p] !== w) h += square(p, 3.2 + (s - .5) * 3.6, `var(--katago-own-${w === B ? 'black' : 'white'})`, `stroke="var(--stone-${w === B ? 'black' : 'white'})" stroke-width=".25" stroke-opacity=".7"`); });
   for (const p of V.best) h += ringAt(p, 'var(--katago-best-move)', 3.6, .9);
   if (V.who) V.who.forEach((w, p) => { if (w && (!V.b[p] || V.dead.includes(p))) h += square(p, 4, `var(--katago-own-${w === B ? 'black' : 'white'})`, `stroke="var(--stone-${w === B ? 'black' : 'white'})" stroke-width=".4"`); });
   else for (const p of V.dead) h += `<path d="M${cx(p) - 2} ${cy(p) - 2}l4 4m0 -4l-4 4" stroke="${RED}" stroke-width="1.1"/>`;
@@ -395,7 +395,7 @@ async function fullGame(onDone) {
     $('control').hidden = !map || !seen; if ($('control').hidden) return; const c = C.control(seen);
     $('ctext').textContent = `You ${c.b} · not settled ${c.open} · White ${c.w}`; $('cbar').innerHTML = [c.b, c.open, c.w].map((n, i) => `<i class="${['b', 'o', 'w'][i]}" style="flex:${n || .001}"></i>`).join('');
   };
-  const update = async () => { const n = mv.length; try { const x = await look(64); if (live() && mv.length === n) { seen = x.own; if (map) { V.own = seen; draw(); } meter(); } } catch {} };
+  const update = async () => { const n = mv.length; try { const x = await look(64); if (live() && mv.length === n) { seen = n > 3 ? x.own : null; /* nobody controls anything on a nearly empty board */ if (map) { V.own = seen; draw(); } meter(); } } catch {} };
   const tools = on => {
     $('tools').hidden = !on; if (!on) return; const sw = (t, v, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'switch'; b.textContent = t; b.setAttribute('aria-pressed', v); b.onclick = f; return b; };
     $('tools').replaceChildren(sw('Coach', coach, () => { coach = !coach; keepPref('-coach', coach); tools(1); }), sw('Show who controls what', map, () => { map = !map; keepPref('-map', map); V.own = map ? seen : null; draw(); meter(); tools(1); }));
@@ -482,7 +482,7 @@ async function fullGame(onDone) {
   }
   tap = move;
   if (mv.length > 1 && mv.at(-1) === -1 && mv.at(-2) === -1) count(); else if (mv.length % 2) white();
-  else mine(mv.length ? 'Your game is still here. Your turn, as Black.' : "You're Black and you go first. You score a point for each of your stones on the board and each empty point you've surrounded." + (map ? ' The squares show who controls each point, and bigger ones are more certain.' : ''));
+  else mine(mv.length ? 'Your game is still here. Your turn, as Black.' : "You're Black and you go first. You score a point for each of your stones on the board and each empty point you've surrounded." + (map ? ' After a few moves, squares will show who controls each point. Bigger ones are more certain.' : ''));
 }
 
 /* ---- A session is a list of small steps ---- */
