@@ -7,6 +7,8 @@ const mk = (...r) => Uint8Array.from(r.join(''), c => '.XO'.indexOf(c)), E = '..
 const at = s => (9 - +s[1]) * 9 + 'ABCDEFGHJ'.indexOf(s[0]);
 const some = (n, w) => n === 1 ? `a ${w}` : `${n} ${w}s`, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, libs = n => n === 1 ? '1 liberty' : `${n} liberties`;
 let PROB = [], byId = {};
+/* A second press only counts once there has been time to read the warning. ask() shows it; returns true when it is confirmed. */
+const twice = () => { let t = 0; return ask => { const n = Date.now(); if (t && n - t < 800) return false; if (t) { t = 0; return true; } t = n; ask(); return false; }; };
 
 /* ---- The ideas, stage by stage ---- */
 const STAGES = ['Capture', 'Survive'];
@@ -99,9 +101,9 @@ function codes() {
     try { const r = await call(c); if (r.status === 410) return $('cmsg').textContent = 'That code was cancelled. Make a new one on your other device.'; if (r.status === 404) return $('cmsg').textContent = "There's nothing saved under that code. Check for a typo."; if (!r.ok) throw Error(); setCode(c); take(await r.json()); remote = link; await push(); home(); $('incode').value = ''; $('cmsg').textContent = "Your devices are linked, and your progress from both has been combined."; } catch { $('cmsg').textContent = "Couldn't check that code. Try again in a minute."; }
   };
   $('cpcode').onclick = async () => { try { await navigator.clipboard.writeText($('mycode').textContent); $('cmsg').textContent = 'Copied.'; } catch { $('cmsg').textContent = "Couldn't copy it. You can select the code or write it down."; } };
-  let sure = false; $('offcode').onclick = () => { if (!sure) { sure = true; return $('cmsg').textContent = "Make sure you've saved the code first. Tap again to stop syncing this browser. You won't lose any progress."; } sure = false; setCode(null); home(); $('cmsg').textContent = "This browser has stopped syncing."; };
-  let really = false; $('killcode').onclick = async () => {
-    if (!really) { really = true; return $('cmsg').textContent = 'This stops the code working on every device. Each device keeps its own progress. Tap again to cancel the code.'; } really = false;
+  const offTwice = twice(); $('offcode').onclick = () => { if (!offTwice(() => { $('cmsg').textContent = "Make sure you've saved the code first. Tap again to stop syncing this browser. You won't lose any progress."; })) return; setCode(null); home(); $('cmsg').textContent = "This browser has stopped syncing."; };
+  const killTwice = twice(); $('killcode').onclick = async () => {
+    if (!killTwice(() => { $('cmsg').textContent = 'This stops the code working on every device. Each device keeps its own progress. Tap again to cancel the code.'; })) return;
     try { const r = await fetch('/api/sync', { method: 'DELETE', headers: { 'x-goxira-code': code } }); if (!r.ok && r.status !== 404 && r.status !== 410) throw Error(); setCode(null); home(); $('cmsg').textContent = 'The code is cancelled. Nobody can use it anymore.'; } catch { $('cmsg').textContent = "Couldn't cancel the code. Check your connection and try again."; }
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); addEventListener('online', pull); pull();
@@ -527,7 +529,7 @@ async function start() {
   B0.onkeydown = e => { const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); $('say').textContent = `${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`; e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
   $('bcopy').onclick = async () => { const t = JSON.stringify(S); $('code').value = t; try { await navigator.clipboard.writeText(t); $('bmsg').textContent = "Copied. Paste it somewhere safe."; } catch { $('code').select(); $('bmsg').textContent = "Couldn't copy it automatically. Your backup is in the box above."; } };
   $('brest').onclick = () => { let o = null; try { o = JSON.parse($('code').value); } catch {} if (!valid(o)) return $('bmsg').textContent = "That isn't a Goxira backup."; S = merge(S, o); save(); home(); $('bmsg').textContent = 'Restored.'; };
-  let sure = false; $('wipe').onclick = () => { if (!sure) { sure = true; $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; return; } sure = false; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
+  const wipeTwice = twice(); $('wipe').onclick = () => { if (!wipeTwice(() => { $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; })) return; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
   window.claude?.hot?.snapshot?.(() => ({ open: !$('work').hidden }));
   const reopen = d => { if (d?.open && run) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
   connect();
