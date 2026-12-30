@@ -6,6 +6,11 @@
 <meta name="claude:search" content="Goxira teaches the game of Go (baduk, weiqi) on a 9×9 board. A daily session gives a short review, one new idea about capturing, a game of Atari Go against an opponent that adjusts to the player, and one mistake to keep and practise. Full 9×9 games run against a KataGo engine inside the page. Honey-coloured wooden board, a round black stone character as the coach.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Learn the game of Go on a 9×9 board: one idea, one quick game and one mistake worth keeping each day.">
+<link rel="icon" href="assets/sprites/goxira-mark-16.svg" type="image/svg+xml">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
 <style>
 @font-face{font-family:"Zen Kaku Gothic New";font-weight:500;font-display:swap;src:url(fonts/zen-kaku-gothic-new-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"Zen Kaku Gothic New";font-weight:700;font-display:swap;src:url(fonts/zen-kaku-gothic-new-latin-700-normal.woff2) format("woff2")}
@@ -13,7 +18,7 @@
 :root{color-scheme:light dark;--wood:light-dark(#e9b657,#6d4a1c);--ink:light-dark(#1d150b,#fbeed6);--line:light-dark(#5a3d12,#2b1b06);--deep:light-dark(#2a1a0a,#1c1106);--pale:#fbeed6;--soft:#e3cfa9;--red:light-dark(#b3240f,#ffb39f);--btn:light-dark(#1d150b,#fbeed6);--btnink:light-dark(#fbeed6,#1d150b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+body{padding-bottom:0;margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0;font-weight:900;text-wrap:balance}p{margin:0}
 button{font:inherit;font-weight:700;min-height:44px;border-radius:8px;border:2px solid currentColor;background:none;color:inherit;padding:6px 16px;cursor:pointer}
 button.go{background:var(--btn);color:var(--btnink);border-color:var(--btn)}button:disabled{opacity:.45;cursor:default}
@@ -25,6 +30,8 @@ button.go{background:var(--btn);color:var(--btnink);border-color:var(--btn)}butt
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="kb" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#5b5650"/><stop offset=".55" stop-color="#1d1a17"/><stop offset="1" stop-color="#090807"/></radialGradient><radialGradient id="kw" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#f1ece1"/><stop offset="1" stop-color="#c9bfac"/></radialGradient></defs></svg>
 
 <style>
+/* Phase 1 of the redesign: the toggle sits here until the new header arrives in Phase 3 */
+[data-theme-toggle].gx-btn{width:44px;min-height:44px;padding:0;color:var(--ink);border:1px solid var(--ink)}[data-theme-toggle].gx-btn:hover:not(:disabled){background:none;border-color:var(--red);color:var(--red)}.tt{max-width:1040px;margin:0 auto -44px;display:flex;justify-content:flex-end;position:relative;z-index:1}.bar [data-theme-toggle]{margin-left:auto}
 #home>.top{background:var(--wood);padding:20px 16px 0;overflow:hidden}
 .hero{max-width:1040px;margin:auto;display:grid;gap:18px}
 .hero h1{font-size:clamp(40px,11vw,64px)}.hero p{font-size:18px;max-width:34ch}
@@ -44,7 +51,7 @@ textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;background:#120a03
 .lower p{max-width:62ch}#codes{margin:14px 0 22px;display:grid;gap:12px}#codes label{display:block;margin:16px 0 6px}#codes input{font:16px/1.4 inherit;font-family:inherit;flex:1 1 15em;min-height:44px;background:#120a03;color:var(--pale);border:1px solid #6d4f2a;border-radius:8px;padding:8px 10px}#mycode{font-size:20px;font-weight:700;letter-spacing:.04em;margin:8px 0 12px;overflow-wrap:anywhere}.hero h1{margin-bottom:10px}
 </style>
 <section id="home">
-  <div class="top"><div class="hero">
+  <div class="top"><div class="tt"><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div><div class="hero">
     <div><h1>Goxira</h1><p id="hello"></p><button class="go" id="today">Today's session</button></div>
     <svg id="mascot" viewBox="0 0 400 250" role="img" aria-label="Goxira, a round black Go stone with a friendly face, sitting on a wooden board"></svg>
   </div></div>
@@ -81,7 +88,7 @@ textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;background:#120a03
 @media(min-width:760px){.stage{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:36px;padding-top:18px}.boardbox{max-width:min(100%,82vh)}#say{font-size:19px}.side{align-content:center}}
 </style>
 <section id="work" hidden>
-  <div class="bar"><button id="quit">← Home</button><div class="phase" id="phase"></div></div>
+  <div class="bar"><button id="quit">← Home</button><div class="phase" id="phase"></div><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
   <div class="stage">
     <div class="boardbox"><svg id="board" viewBox="0 0 100 102" tabindex="0" role="application" aria-label="Go board, 9 by 9. Use the arrow keys to move and Enter to play."></svg></div>
     <div class="side"><h1 id="title"></h1><div class="coach"><svg id="face" viewBox="0 0 100 100" aria-hidden="true"></svg><p id="say" role="status" aria-live="polite"></p></div><div class="row" id="acts"></div></div>
