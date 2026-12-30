@@ -3,8 +3,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import '../site/go.js';
 const G = globalThis.Go, read = f => fs.readFileSync(new URL('../site/' + f, import.meta.url), 'utf8'), P = JSON.parse(read('problems.json'));
 const src = read('app.js'), at = s => (9 - +s[1]) * 9 + 'ABCDEFGHJ'.indexOf(s[0]), E = '.........';
-const IDEAS = new Function('mk', 'E', src.match(/const IDEAS = (\[[\s\S]*?\n[^\n]*\}\]);/)[0] + 'return IDEAS')((...r) => r.join(''), E);
-for (const i of IDEAS) (i.steps || []).forEach((s, n) => { const b = [...s.b].map(c => '.XO'.indexOf(c)).join(''); P.push({ id: `${i.k} lesson ${n + 1}`, k: i.k, b, t: at(s.t), u: s.u && at(s.u), ok: i.k === 'lib' ? G.group(Uint8Array.from(b, Number), at(s.t)).l.sort((x, y) => x - y) : s.ok.map(at), lesson: 1 }); });
+const IDEAS = new Function('mk', 'E', src.slice(src.indexOf('const IDEAS = ['), src.indexOf('const idea = k')) + 'return IDEAS')((...r) => r.join(''), E);
+for (const i of IDEAS) (i.steps || []).forEach((s, n) => { const b = [...s.b].map(c => '.XO'.indexOf(c)).join(''); P.push({ id: `${i.k} lesson ${n + 1}`, k: i.k, b, a: s.a, t: at(s.t), u: s.u && at(s.u), ok: i.k === 'lib' ? G.group(Uint8Array.from(b, Number), at(s.t)).l.sort((x, y) => x - y)   : (s.ok || []).map(at), lesson: 1 }); });
 
 /* A second opinion on life and death that shares no code with the solver: plain search, alive means it cannot be taken
    even when its owner always passes from there on. Kos are left out by refusing instant retakes. */
@@ -17,9 +17,19 @@ function alive(b, t, turn, room, ko, passed, seen) {
 }
 function takeable(b, t, room, seen) { const k = b.join(''); if (seen.has(k)) return seen.get(k); seen.set(k, false); let z = false; for (const p of room) { if (b[p]) continue; const r = G.play(b, p, 3 - b[t]); if (r && (!r.b[t] || takeable(r.b, t, room, seen))) { z = true; break; } } seen.set(k, z); return z; }
 
+/* Stage 3 answers, worked out from the board alone wherever the board settles them. */
+function territory(q, b) {
+  const touch = p => { const L = [p], seen = new Set(L), c = new Set(); for (let i = 0; i < L.length; i++) for (const n of G.NB[L[i]]) if (b[n]) c.add(b[n]); else if (!seen.has(n)) { seen.add(n); L.push(n); } return { c, L }; };
+  if (q.k === 'ter') { const { c } = touch(q.t); assert.equal(b[q.t], 0); return assert.equal(q.a, c.size > 1 ? 2 : c.has(1) ? 0 : 1); }
+  if (q.k === 'cnt') { let d = 0; for (let p = 0; p < 81; p++) { const c = b[p] ? new Set([b[p]]) : touch(p).c; if (c.size === 1) d += c.has(1) ? 1 : -1; } assert.ok(Math.abs(d) > 2); return assert.equal(q.a, d > 0 ? 0 : 1); }
+  if (q.k === 'end') { if (q.a) { for (let p = 0; p < 81; p++) if (!b[p]) { const { c, L } = touch(p); assert.ok(c.size === 1 || L.length === 1, 'an open border in a finished game'); } return assert.ok(G.groups(b).every(g => g.l.length > 1)); } assert.ok(q.gain >= 3 && G.play(b, q.ok[0], 1)); return; }
+  if (q.k === 'ded') { const own = b[q.t], room = G.inside(b, q.t); return assert.equal(q.a, takeable(b, q.t, room, new Map()) ? 1 : 0) || (q.a && assert.equal(alive(b, q.t, own, room, -1, false, new Map()), false)); }
+  const c = q.own[q.t]; assert.equal(b[q.t], 0); assert.equal(q.own.length, 81); assert.equal(q.a, c === 'B' ? 0 : c === 'W' ? 1 : 2);
+}
 for (const q of P) test(q.id, () => {
-  const b = Uint8Array.from(q.b, Number), ok = [...q.ok].sort((x, y) => x - y); assert.ok(b.length === 81 && G.groups(b).every(g => g.l.length));
+  const b = Uint8Array.from(q.b, Number), ok = [...(q.ok || [])].sort((x, y) => x - y); assert.ok(b.length === 81 && G.groups(b).every(g => g.l.length));
   const mine = p => { const r = G.play(b, p, 1); return [r.b, r.ko]; }, legal = G.legal(b, 1);
+  if (['ter', 'cnt', 'end', 'ded', 'ctl'].includes(q.k)) return territory(q, b);
   if (q.k === 'lib') return assert.deepEqual(G.group(b, q.t).l.sort((x, y) => x - y), ok);
   if (q.k === 'dbl') return assert.ok(ok.every(p => G.groups(mine(p)[0], 2).filter(g => g.l.length === 1).length > 1));
   if (q.k === 'con' || q.k === 'cut') {

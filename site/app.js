@@ -1,6 +1,6 @@
 /* Goxira: sessions, lessons, Atari Go and saved progress. The rules and the opponent are in go.js. */
 {
-const F = globalThis.Full, G = globalThis.Go, { B, W, A, name } = G, $ = i => document.getElementById(i);
+const F = globalThis.Full, C = globalThis.Coach, G = globalThis.Go, { B, W, A, name } = G, $ = i => document.getElementById(i);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const day = (t = Date.now()) => { const d = new Date(t); return Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5); };
 const mk = (...r) => Uint8Array.from(r.join(''), c => '.XO'.indexOf(c)), E = '.........';
@@ -11,7 +11,7 @@ let PROB = [], byId = {};
 const twice = () => { let t = 0; return ask => { const n = Date.now(); if (t && n - t < 800) return false; if (t) { t = 0; return true; } t = n; ask(); return false; }; };
 
 /* ---- The ideas, stage by stage ---- */
-const STAGES = ['Capture', 'Survive'];
+const STAGES = ['Capture', 'Survive', 'Territory'];
 const IDEAS = [ /* s is the stage, 1 when left out */
   { k: 'lib', name: 'Liberties', short: 'Empty points next to a stone', ask: 'Tap every liberty of the ringed stones.', steps: [
     { say: 'The empty points directly next to a stone are its liberties. This stone has four. Tap each one.', b: mk(E, E, E, E, '....X....', E, E, E, E), t: 'E5' },
@@ -36,7 +36,14 @@ const IDEAS = [ /* s is the stage, 1 when left out */
     { say: 'It works the same way in the corner. Make two eyes here.', b: mk(E, E, E, E, E, 'OOO......', 'XXXO.....', '..XO.....', '.XXO.....'), t: 'A3', ok: ['A2'] }] },
   { k: 'fal', s: 2, name: 'False eyes', short: "Spot an eye that won't last", ask: "One of Black's eyes is false. Tap it.", steps: [
     { say: 'This group seems to have two eyes, but one of them is false. White can play in it and capture a stone. Tap the false eye.', b: mk(E, E, E, E, E, E, 'OOO......', 'XXXO.....', '.X.XO....'), t: 'C1', u: 'A1', ok: ['C1'] }] },
-  { k: 'kil', s: 2, name: 'Vital points', short: 'Stop a group from getting two eyes', ask: 'Black to play. Stop White from making two eyes.', intro: "White needs one more move here to make two eyes. If you play on that point first, White can't live." }];
+  { k: 'kil', s: 2, name: 'Vital points', short: 'Stop a group from getting two eyes', ask: 'Black to play. Stop White from making two eyes.', intro: "White needs one more move here to make two eyes. If you play on that point first, White can't live." },
+  { k: 'ter', s: 3, name: 'Your points', short: 'See which points belong to whom', ask: 'This game is over. Whose point is the marked one?', choice: ['Black', 'White', 'Nobody'], steps: [
+    { say: "In a full game you score a point for each of your stones on the board and each empty point only your stones surround. This game is over. Whose point is the marked one?", b: mk('...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....'), t: 'B5', a: 0 },
+    { say: "Here there's a gap between the two sides. Follow the lines out from the marked point and see whose stones you run into. If you reach both colors, it's nobody's.", b: mk('...X.O...', '...X.O...', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....', '...XO....'), t: 'E9', a: 2 }] },
+  { k: 'ded', s: 3, name: 'Dead stones', short: 'Tell which stones count as captured', ask: 'Suppose both players stop here. Are the ringed stones alive or dead?', choice: ['Alive', 'Dead'], intro: "When a game ends, stones that can't make two eyes come off the board as if they'd been captured. Nobody has to play it out. Are the ringed stones alive or dead?" },
+  { k: 'cnt', s: 3, name: 'Counting', short: "Work out who's ahead", ask: "This game is over. Who's ahead?", choice: ['Black', 'White'], intro: "To count, add up your stones and the empty points you've surrounded. You don't need to be exact to see who's ahead, so compare the size of each side. Who's ahead here?" },
+  { k: 'ctl', s: 3, name: 'Who controls it', short: 'Read the board before the game ends', ask: 'The game is still going. Who controls the marked point?', choice: ['Black', 'White', 'Not settled'], intro: "Before a game ends, some areas are already decided and some aren't. Look at how many stones each side has nearby, and whether the other side has room to live there. Who controls the marked point?" },
+  { k: 'end', s: 3, name: 'When to stop', short: "Know when there's nothing left to play for", ask: 'Your turn, as Black. Keep playing or pass?', choice: ['Keep playing', 'Pass'], intro: "A game is over when neither side can gain anything. That means the borders are closed and no stones are in danger. If a border still has a gap, there are points to play for. It's your turn, as Black. Keep playing or pass?" }];
 const idea = k => IDEAS.find(i => i.k === k);
 
 /* ---- Progress: saved here, and privately with the person's account when the page can ---- */
@@ -126,8 +133,8 @@ async function connect() {
     }, () => { sync = 'stuck'; syncText(); });
   } catch {}
 }
-const atariGames = () => S.games.filter(g => g.t !== 'f'), fullGames = () => S.games.filter(g => g.t === 'f');
-const climb = l => l.reduce((l, g) => Math.max(1, Math.min(9, l + (g.win ? 1 : -1))), 1), level = () => climb(atariGames()), fullLevel = () => climb(fullGames());
+const atariGames = () => S.games.filter(g => !g.t), fiveGames = () => S.games.filter(g => g.t === 'c'), fullGames = () => S.games.filter(g => g.t === 'f');
+const climb = l => l.reduce((l, g) => Math.max(1, Math.min(9, l + (g.win ? 1 : -1))), 1), level = () => climb(atariGames()), fiveLevel = () => climb(fiveGames()), fullLevel = () => climb(fullGames());
 const wins = () => atariGames().filter(g => g.win).length;
 const due = () => Object.entries(S.cards).filter(([, c]) => c.step < 4 && c.due <= day()).sort((a, b) => a[1].due - b[1].due).map(([i]) => i);
 const GAP = [1, 3, 7, 21];
@@ -141,7 +148,7 @@ function grade(id, ok) {
 
 /* ---- Drawing ---- */
 const P = i => 8 + i * 10.5;
-let V = { b: new Uint8Array(A), last: -1, ring: [], mark: [], warn: false, dead: [], who: null }, tap = null, ghost = -1, cur = 40, showCur = false;
+let V = { b: new Uint8Array(A), last: -1, ring: [], mark: [], warn: false, dead: [], who: null, own: null, best: [] }, tap = null, ghost = -1, cur = 40, showCur = false;
 /* Two kinds of ring: a stone's opposite colour marks the stones being talked about, vermilion marks the last move and atari. */
 const cx = p => P(p % 9), cy = p => P((p / 9) | 0), RED = 'var(--mark)', inv = c => `var(--stone-${c === B ? 'white' : 'black'})`;
 const disc = (p, c) => `<circle cx="${cx(p)}" cy="${cy(p)}" r="4.85" fill="var(--stone-${c === B ? 'black' : 'white'})" stroke="var(--stone-${c === B ? 'black' : 'white'}-rim)" stroke-width=".28"/>`;
@@ -153,6 +160,9 @@ function draw() {
   for (const p of [20, 24, 40, 56, 60]) h += `<circle cx="${cx(p)}" cy="${cy(p)}" r=".8" fill="var(--goban-grid)"/>`;
   for (let i = 0; i < 9; i++) h += `<text x="${P(i)}" y="100.6" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="1.2" y="${P(i)}" text-anchor="middle" dominant-baseline="central">${9 - i}</text>`;
   for (let p = 0; p < A; p++) if (V.b[p]) h += disc(p, V.b[p]);
+  /* control map: bigger squares are surer; on a stone it means the other side is likely to take it */
+  if (V.own) V.own.forEach((o, p) => { const s = Math.abs(o), w = o > 0 ? B : W; if (s > .4 && V.b[p] !== w) h += square(p, 3.2 + (s - .4) * 3, `var(--katago-own-${w === B ? 'black' : 'white'})`, `stroke="var(--stone-${w === B ? 'black' : 'white'})" stroke-width=".25" stroke-opacity=".7"`); });
+  for (const p of V.best) h += ringAt(p, 'var(--katago-best-move)', 3.6, .9);
   if (V.who) V.who.forEach((w, p) => { if (w && (!V.b[p] || V.dead.includes(p))) h += square(p, 4, `var(--katago-own-${w === B ? 'black' : 'white'})`, `stroke="var(--stone-${w === B ? 'black' : 'white'})" stroke-width=".4"`); });
   else for (const p of V.dead) h += `<path d="M${cx(p) - 2} ${cy(p) - 2}l4 4m0 -4l-4 4" stroke="${RED}" stroke-width="1.1"/>`;
   if (V.warn) for (const g of G.groups(V.b)) if (g.l.length === 1) for (const s of g.s) h += ringAt(s, RED, 5.3, .8);
@@ -164,8 +174,8 @@ function draw() {
   $('board').innerHTML = h;
 }
 /* The small line above a key-moment note: which move, where, and what it cost. */
-const tag = q => { $('tag').hidden = !q?.mv; if (q?.mv) $('tag').textContent = `Move ${q.n} · Black ${name(q.played)}${q.k === 'big' ? ` · −${plural(Math.round(q.loss), 'point')}` : ''}`; };
-const show = (b, o = {}) => { V = { b, last: -1, ring: [], mark: [], warn: false, dead: [], who: null, ...o }; draw(); };
+const tag = q => { $('tools').hidden = $('control').hidden = true; $('tag').hidden = !q?.mv; if (q?.mv) $('tag').textContent = `Move ${q.n} · Black ${name(q.played)}${q.k === 'big' ? ` · −${plural(Math.round(q.loss), 'point')}` : ''}`; };
+const show = (b, o = {}) => { V = { b, last: -1, ring: [], mark: [], warn: false, dead: [], who: null, own: null, best: [], ...o }; draw(); };
 const say = (t, mood = 'calm') => { $('say').textContent = t; $('note').dataset.mood = mood; };
 function acts(...list) { $('acts').replaceChildren(...list.map(([t, f, main]) => { const b = document.createElement('button'); b.textContent = t; b.type = 'button'; b.className = 'gx-btn ' + (main ? 'gx-btn-primary' : 'gx-btn-secondary'); b.onclick = f; return b; })); }
 
@@ -186,7 +196,7 @@ async function chase(b, t, ko, my, by = B) {
 }
 
 /* ---- One problem on the board. Resolves true if solved at the first try. ---- */
-const rings = (b, k, t, u) => k === 'con' || k === 'cut' ? [...G.group(b, t).s, ...G.group(b, u).s] : k === 'lib' || k === 'esc' ? G.group(b, t).s : t >= 0 && !['eye', 'kil', 'fal'].includes(k) ? [t] : [];
+const rings = (b, k, t, u) => ['ter', 'cnt', 'ctl', 'end'].includes(k) ? [] : k === 'ded' ? G.group(b, t).s : k === 'con' || k === 'cut' ? [...G.group(b, t).s, ...G.group(b, u).s] : k === 'lib' || k === 'esc' ? G.group(b, t).s : t >= 0 && !['eye', 'kil', 'fal'].includes(k) ? [t] : [];
 /* White's best answer to a wrong double atari: [point, what it does]. */
 function undouble(b, ko, key) {
   const hit = b => G.groups(b, W).filter(g => g.l.length === 1 && G.play(b, g.l[0], B)), h = hit(b);
@@ -195,7 +205,24 @@ function undouble(b, ko, key) {
   for (const p of G.legal(b, W, ko)) { const z = G.play(b, p, W, ko); if (z.cap.length || !hit(z.b).length) return [p, `White plays ${name(p)} and ${z.cap.length ? `captures ${some(z.cap.length, 'stone')}` : 'saves both groups'}.`]; }
   return [-1, 'White can get out of that.'];
 }
+/* Questions with buttons instead of a move. The board then shows who has what. */
+function choose(q, head, onDone) {
+  const my = ++tok, b = Uint8Array.from(q.b, Number), k = q.k, opts = idea(k).choice; tap = null; $('title').textContent = head; tag();
+  const base = { mark: k === 'ter' || k === 'ctl' ? [q.t] : [], ring: k === 'ded' ? G.group(b, q.t).s : [] };
+  show(b, base); say(q.say || idea(k).ask, 'think');
+  acts(...opts.map((o, i) => [o, () => {
+    if (my !== tok) return; const ok = i === q.a, head = ok ? 'Yes. ' : `No, ${['ter', 'ctl'].includes(k) ? (q.a === 2 ? (k === 'ter' ? "it's nobody's" : "it's not settled") : `it's ${opts[q.a]}'s`) : k === 'ded' ? `they're ${opts[q.a].toLowerCase()}` : k === 'cnt' ? `${opts[q.a]} is ahead` : q.a ? 'you can pass' : "there's more to play for"}. `;
+    let t = '', o2 = {};
+    if (k === 'ter') { const s = F.score(b, new Array(A).fill(0), 0); o2 = { who: s.who }; t = q.a === 2 ? 'You can reach both Black and White from there, so neither side gets it.' : `Only ${opts[q.a]}'s stones surround that area.`; }
+    else if (k === 'cnt') { const s = F.score(b, new Array(A).fill(0), 0); o2 = { who: s.who }; t = `Black has ${s.black} points and White has ${s.white}.`; }
+    else if (k === 'ded') t = q.a ? "They can't make two eyes, even if they move first, so they count as captured." : 'They have two eyes, so they can never be captured.';
+    else if (k === 'ctl') { o2 = { own: [...q.own].map(c => ({ B: .95, b: .6, W: -.95, w: -.6 }[c] || 0)) }; t = q.a === 2 ? 'Whoever plays there first will probably get it. The squares show what each side has so far.' : `Even if ${opts[1 - q.a]} plays there first, the engine expects ${opts[q.a]} to keep it. The squares show who controls what.`; }
+    else { o2 = q.a ? { who: F.score(b, new Array(A).fill(0), 0).who } : { best: [q.ok[0]] }; t = q.a ? 'Every border is closed and nothing is in danger.' : `There are about ${plural(q.gain, 'point')} to play for at ${name(q.ok[0])}.`; }
+    show(b, { ...base, ...o2 }); say(head + t, ok ? 'glad' : 'oops'); acts(['Next', () => { if (my === tok) onDone(ok); }, 1]);
+  }]));
+}
 function puzzle(q, head, onDone, stop) {
+  if (idea(q.k)?.choice) return choose(q, head, onDone);
   const my = ++tok, b0 = Uint8Array.from(q.b, Number), k = q.k, ko0 = q.ko ?? -1; let bad = 0, busy = false, got = [];
   const own = k === 'missed' || k === 'danger' || k === 'big', target = q.t >= 0 ? q.t : -1, ring = target >= 0 ? rings(b0, k, target, q.u) : q.ring || [];
   $('title').textContent = head; tag(q);
@@ -319,77 +346,121 @@ const seeKept = n => !n || !run ? 'Next' : n > 1 ? `See ${n} key moments` : 'See
 
 /* ---- Atari Go ---- */
 const opening = () => mk(E, E, E, '...OX....', '...XO....', E, E, E, E);
-function atari(onDone) {
-  const my = ++tok, lv = level(), seq = []; let b = opening(), ko = -1, turn = true, n = 0, mv = [];
-  if (run?.g?.lv === lv && run.g.mv) { mv = run.g.mv.slice(); b = Uint8Array.from(run.g.b, Number); ko = run.g.ko; n = run.g.n; seq.push(...run.g.seq.map(s => ({ ...s, b: Uint8Array.from(s.b, Number) }))); }
-  const store = () => { if (run) { run.g = { lv, mv, b: [...b].join(''), ko, n, seq: seq.map(s => ({ ...s, b: [...s.b].join('') })) }; keepRun(); } };
+function atari(onDone, goal = 1) {
+  const five = goal > 1, my = ++tok, lv = five ? fiveLevel() : level(), seq = [], got = { [B]: 0, [W]: 0 }; let b = opening(), ko = -1, turn = true, n = 0, mv = [];
+  if (run?.g?.lv === lv && run.g.mv && !run.g.f && (run.g.goal || 1) === goal) { Object.assign(got, run.g.got); mv = run.g.mv.slice(); b = Uint8Array.from(run.g.b, Number); ko = run.g.ko; n = run.g.n; seq.push(...run.g.seq.map(s => ({ ...s, b: Uint8Array.from(s.b, Number) }))); }
+  const store = () => { if (run) { run.g = { lv, goal, got, mv, b: [...b].join(''), ko, n, seq: seq.map(s => ({ ...s, b: [...s.b].join('') })) }; keepRun(); } };
   let warn; try { warn = localStorage.getItem(KEY + '-warn'); } catch {} warn = warn ? warn === '1' : lv < 3;
-  $('title').textContent = `Atari Go, level ${lv}`; tag();
+  $('title').textContent = `${five ? 'Capture Five' : 'Atari Go'}, level ${lv}`; tag(); const tally = () => five && (got[B] || got[W]) ? ` You've captured ${got[B]}, White ${got[W]}.` : '';
   const view = l => show(b, { last: l, warn }), buttons = () => acts([warn ? 'Hide atari rings' : 'Show atari rings', () => { warn = !warn; try { localStorage.setItem(KEY + '-warn', warn ? '1' : '0'); } catch {} view(V.last); buttons(); }], ['Resign', () => { if (turn) end(false, 0, true); }]);
   function end(win, k, gaveUp) {
-    turn = false; tap = null; const id = stamp(); S.games.push({ at: id, lv, win, n, mv });
+    turn = false; tap = null; const id = stamp(); S.games.push({ at: id, lv, win, n, mv, ...(five ? { t: 'c' } : {}) });
     if (run) delete run.g;
-    const kept = keep(id, G.turningPoints(seq, win).map(t => ({ k: t.kind, b: [...t.b].join(''), ko: t.ko, played: t.played, ok: t.ok, ring: t.ring, w: t.w, at: t.at, mv: mv.slice(0, t.i * 2), n: t.i * 2 + 1 })));
-    save(); const to = level();
-    say(gaveUp ? 'You resigned.' : win ? `${k ? `You captured ${plural(k, 'stone')}, so you win.` : 'White has nowhere left to play, so you win.'}${to > lv ? ` You'll play level ${to} next.` : ''}` : `White captured ${plural(k, 'stone')} and wins.${to < lv ? ` You'll play level ${to} next.` : ''}`, win ? 'glad' : 'oops');
+    const kept = keep(id, G.turningPoints(seq, win, 3, five).map(t => ({ k: t.kind, b: [...t.b].join(''), ko: t.ko, played: t.played, ok: t.ok, ring: t.ring, w: t.w, at: t.at, mv: mv.slice(0, t.i * 2), n: t.i * 2 + 1 })));
+    save(); const to = five ? fiveLevel() : level();
+    say(gaveUp ? 'You resigned.' : win ? `${five && k ? `You captured ${got[B]} stones to White's ${got[W]}, so you win.` : k ? `You captured ${plural(k, 'stone')}, so you win.` : 'White has nowhere left to play, so you win.'}${to > lv ? ` You'll play level ${to} next.` : ''}` : `${five ? `White captured ${got[W]} stones to your ${got[B]} and wins.` : `White captured ${plural(k, 'stone')} and wins.`}${to < lv ? ` You'll play level ${to} next.` : ''}`, win ? 'glad' : 'oops');
     acts([seeKept(kept.length), () => { if (my === tok) onDone(kept, win); }, 1]);
   }
   async function white() {
     turn = false; await sleep(420); if (my !== tok) return;
     const p = G.pick(b, W, lv, ko); if (p < 0) return end(true, 0);
     const r = G.play(b, p, W, ko); n++; mv.push(p);
-    if (r.cap.length) { show(b, { dead: r.cap }); say(`White plays ${name(p)}…`, 'oops'); await sleep(900); if (my !== tok) return; b = r.b; show(b, { last: p }); return end(false, r.cap.length); }
-    b = r.b; ko = r.ko; turn = true; store(); view(p); say(`White played ${name(p)}. Your turn.`, 'think');
+    if (r.cap.length) { show(b, { dead: r.cap }); say(`White plays ${name(p)}…`, 'oops'); await sleep(900); if (my !== tok) return; got[W] += r.cap.length; if (got[W] >= goal) { b = r.b; show(b, { last: p }); return end(false, r.cap.length); } }
+    b = r.b; ko = r.ko; turn = true; store(); view(p); say(`White played ${name(p)}${r.cap.length ? ` and captured ${some(r.cap.length, 'stone')}` : ''}. Your turn.${tally()}`, r.cap.length ? 'oops' : 'think');
     if (!G.legal(b, B, ko).length) end(false, 0, true);
   }
   tap = p => {
     if (!turn) return;
     const r = G.play(b, p, B, ko); if (!r) return say(b[p] ? "There's already a stone there." : p === ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops');
     seq.push({ b, ko, p }); n++; mv.push(p); b = r.b; ko = r.ko;
-    if (r.cap.length) { show(b, { last: p }); return end(true, r.cap.length); }
-    view(p); say('White is thinking…', 'think'); white();
+    got[B] += r.cap.length; if (got[B] >= goal) { show(b, { last: p }); return end(true, r.cap.length); }
+    view(p); say(r.cap.length ? `You captured ${some(r.cap.length, 'stone')}. White is thinking…` : 'White is thinking…', r.cap.length ? 'glad' : 'think'); white();
   };
-  view(-1); buttons(); say(n ? 'Your game is still here. Your turn, as Black.' : `You're Black and you go first. The first capture wins.${warn ? ' A red ring means a stone is in atari.' : ''}`, 'think');
+  view(-1); buttons(); say(n ? `Your game is still here. Your turn, as Black.${tally()}` : `You're Black and you go first. ${five ? 'The first to capture five stones wins, so you can give up one or two to save more.' : 'The first capture wins.'}${warn ? ' A red ring means a stone is in atari.' : ''}`, 'think');
 }
 
 /* ---- A full 9×9 game ---- */
 async function fullGame(onDone) {
   const my = ++tok, lv = fullLevel(), k = F.komi(lv), kept0 = run?.g?.f && run.g.lv === lv; let mv = kept0 ? run.g.mv.slice() : [], ev = [], st = F.replay(mv), turn = false; tap = null;
   $('title').textContent = `Full game, level ${lv}`; tag(); show(st.b, { last: mv.at(-1) ?? -1 });
-  const live = () => my === tok, store = () => { if (run) { run.g = { f: 1, lv, mv }; keepRun(); } };
+  const live = () => my === tok, store = () => { if (run) { run.g = { f: 1, lv, mv, backs }; keepRun(); } };
   const broke = e => { if (!live()) return; turn = false; tap = null; say(`Something went wrong with the engine. ${e.message} Your game is saved.`, 'oops'); acts(['Try again', () => { if (live()) fullGame(onDone); }, 1]); };
   const caps = () => { let b = 0, w = 0; for (let i = 0, s = [new Uint8Array(A), -1]; i < mv.length; i++) { if (mv[i] < 0) { s[1] = -1; continue; } const r = G.play(s[0], mv[i], i % 2 ? W : B, s[1]); i % 2 ? w += r.cap.length : b += r.cap.length; s = [r.b, r.ko]; } return b || w ? ` Captures: you ${b}, White ${w}.` : ''; };
   const look = v => { const n = mv.length; if (!ev[n]) ev[n] = F.analyze(mv.slice(), v, k); return ev[n]; };
-  const mine = t => { turn = true; look(48).catch(() => {}); say(t, 'think'); acts(['Pass', () => { if (turn) move(-1); }], ['Resign', () => { if (turn) end(null); }]); };
+  /* Two switches, remembered on this device and on by default for the first levels: the coach, and the map of who controls what. */
+  const pref = (n, d) => { try { const v = localStorage.getItem(KEY + n); return v ? v === '1' : d; } catch { return d; } }, keepPref = (n, v) => { try { localStorage.setItem(KEY + n, v ? '1' : '0'); } catch {} };
+  let shape = 0, coach = pref('-coach', lv < 4), map = pref('-map', lv < 4), seen = null, hints = 0, backs = kept0 ? run.g.backs || 0 : 0;
+  const board = (o = {}) => show(st.b, { last: mv.at(-1) ?? -1, own: map ? seen : null, ...o });
+  const meter = () => {
+    $('control').hidden = !map || !seen; if ($('control').hidden) return; const c = C.control(seen);
+    $('ctext').textContent = `You ${c.b} · not settled ${c.open} · White ${c.w}`; $('cbar').innerHTML = [c.b, c.open, c.w].map((n, i) => `<i class="${['b', 'o', 'w'][i]}" style="flex:${n || .001}"></i>`).join('');
+  };
+  const update = async () => { const n = mv.length; try { const x = await look(64); if (live() && mv.length === n) { seen = x.own; if (map) { V.own = seen; draw(); } meter(); } } catch {} };
+  const tools = on => {
+    $('tools').hidden = !on; if (!on) return; const sw = (t, v, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'switch'; b.textContent = t; b.setAttribute('aria-pressed', v); b.onclick = f; return b; };
+    $('tools').replaceChildren(sw('Coach', coach, () => { coach = !coach; keepPref('-coach', coach); tools(1); }), sw('Show who controls what', map, () => { map = !map; keepPref('-map', map); V.own = map ? seen : null; draw(); meter(); tools(1); }));
+  };
+  const mine = (t, mood = 'think') => {
+    turn = true; hints = 0; const hot = coach ? G.groups(st.b, B).filter(g => g.l.length === 1 && G.play(st.b, g.l[0], W)) : [];
+    if (hot.length) { t += ` The ringed ${hot.length > 1 || hot[0].s.length > 1 ? 'stones are' : 'stone is'} in atari.`; board({ ring: hot.flatMap(g => g.s) }); }
+    say(t, mood); update(); tools(1);
+    acts(['Hint', hint], ['Pass', () => { if (turn) move(-1); }], ['Resign', () => { if (turn) end(null); }]);
+  };
+  const hint = async () => {
+    if (!turn) return; const n = mv.length; if (!hints) say('Looking…', 'think');
+    try { const x = await look(64); if (!live() || !turn || mv.length !== n) return; if (hints++) { const z = C.best(st.b, st.ko, x); say(z.text); board({ best: z.at }); } else say(`${C.hint(st.b, st.ko, x)}${x.moves[0]?.p >= 0 ? ' Press Hint again to see the move.' : ''}`); } catch {}
+  };
   acts(); say('Loading the engine…', 'think');
   try { await F.load(n => { if (live()) say(`Downloading the engine (${(n / 1e6).toFixed(1)} of 4.1 MB). You only need to do this once.`, 'think'); }); } catch (e) { return broke(e); }
   if (!live()) return;
-  async function white() {
-    turn = false; acts(); say('White is thinking…', 'think'); const t0 = Date.now();
+  async function white(remark = '') {
+    turn = false; acts(); say(remark || 'White is thinking…', remark ? 'glad' : 'think'); const t0 = Date.now();
     try {
-      const a = await look(48), p = F.choose(a, st.b, W, st.ko, lv, mv.at(-1) ?? 0); await sleep(Math.max(0, 350 - (Date.now() - t0))); if (!live()) return;
-      mv.push(p); st = F.replay(mv); store(); show(st.b, { last: p });
+      const a = await look(64), p = F.choose(a, st.b, W, st.ko, lv, mv.at(-1) ?? 0); await sleep(Math.max(0, (remark ? 900 : 350) - (Date.now() - t0))); if (!live()) return;
+      mv.push(p); st = F.replay(mv); store(); board();
       if (p < 0 && mv.at(-2) === -1) return count();
-      mine(p < 0 ? "White passed. If you don't see anything left to play for, pass too and we'll count the score." : `White played ${name(p)}. Your turn.${caps()}`);
+      mine(p < 0 ? "White passed. If you don't see anything left to play for, pass too and we'll count the score." : `${remark ? remark + ' ' : ''}White played ${name(p)}. Your turn.${caps()}`);
     } catch (e) { broke(e); }
   }
   function move(p) {
     if (!turn) return;
     if (p >= 0) { if (!G.play(st.b, p, B, st.ko)) return say(st.b[p] ? "There's already a stone there." : p === st.ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops'); }
-    mv.push(p); st = F.replay(mv); store(); show(st.b, { last: p }); if (p < 0 && mv.at(-2) === -1) return count(); white();
+    coach ? check(p) : commit(p);
+  }
+  function commit(p, remark) { mv.push(p); st = F.replay(mv); store(); board(); if (p < 0 && mv.at(-2) === -1) return count(); white(remark); }
+  /* With the coach on, a move is looked at before White answers. Only a clear mistake, confirmed by a longer look, gets a warning. */
+  async function check(p) {
+    turn = false; acts(); const before = st, n = mv.length, trial = [...mv, p], after = F.replay(trial), wall = C.limit(lv); show(after.b, { last: p, own: map ? seen : null }); say('Checking your move…', 'think');
+    let x, y, c;
+    try {
+      x = await look(64); ev[n + 1] = F.analyze(trial, 64, k); y = await ev[n + 1]; c = F.cost(x, y);
+      if (c > wall * .8) { ev[n] = F.analyze(mv.slice(), 160, k); ev[n + 1] = F.analyze(trial, 160, k); x = await ev[n]; y = await ev[n + 1]; c = F.cost(x, y); }
+    } catch (e) { return live() && broke(e); }
+    if (!live()) return; const passed = p < 0 && mv.at(-1) === -1;
+    if (c < (p < 0 ? 2.5 : wall) || x.moves[0].p < 0 || x.moves[0].p === p) return commit(p, C.praise(before.b, before.ko, p, x, c));
+    const w = C.blame(before.b, before.ko, p, x, y, n); if (w.triangle && !shape++) w.text += ' It also makes an empty triangle. Those three stones would have more liberties in a line.'; const warn = () => {
+      show(after.b, { last: p, own: map ? seen : null, ring: w.ring.filter(q => after.b[q]) }); say(`${w.text} ${p < 0 ? `Passing now costs about ${plural(Math.round(c), 'point')}.` : `The move costs about ${plural(Math.round(c), 'point')}.`}`, 'oops');
+      acts(['Take it back', () => { if (!live()) return; backs++; ev.length = n + 1; board(); mine(p < 0 ? 'OK, it\'s still your turn.' : `OK, it's your turn again. Look ${C.place(x.moves[0].p)}.`); }, 1], ...(p < 0 ? [] : [['Show me why', why]]), [passed ? 'Pass and count' : p < 0 ? 'Pass anyway' : 'Keep it', () => { if (live()) commit(p); }]);
+    };
+    const why = async () => {
+      acts(); let b = after.b, ko = after.ko; const pt = s => /^pass$/i.test(s) ? -1 : (9 - +s.slice(1)) * 9 + 'ABCDEFGHJ'.indexOf(s[0]); say('This is what the engine expects next.', 'oops');
+      for (const [i, s] of (y.moves[0]?.pv || []).slice(0, 5).entries()) { const m = pt(s); await sleep(700); if (!live()) return; if (m < 0) break; const z = G.play(b, m, i % 2 ? B : W, ko); if (!z) break; b = z.b; ko = z.ko; show(b, { last: m, ring: w.ring.filter(q => b[q]) }); }
+      await sleep(1200); if (live()) warn();
+    };
+    warn();
   }
   async function count() {
-    turn = false; acts(); say('Counting…', 'think');
+    turn = false; acts(); tools(0); $('control').hidden = true; say('Counting…', 'think');
     try {
       const a = await F.analyze(mv.slice(), 100, k), s = F.score(st.b, a.own, k); if (!live()) return; show(st.b, { who: s.who, dead: s.dead });
       const n = v => String(v).replace('.5', '½');
       say(`${s.lead > 0 ? 'You win' : 'White wins'} by ${n(Math.abs(s.lead)).replace(/^0/, '')}. You have ${plural(s.black, 'point')}. White has ${s.white}, plus ${n(k).replace(/^0/, '')} for going second.${s.dead.length ? ' Stones marked with a square count as captured.' : ''}`, s.lead > 0 ? 'glad' : 'calm');
-      acts(['Finish', () => { if (live()) end(s.lead); }, 1], ["That's not right, keep playing", () => { if (live()) { show(st.b); mv.length % 2 ? white() : mine("OK, keep playing. Capture the stones you disagree about, then pass again."); } }]);
+      acts(['Finish', () => { if (live()) end(s.lead); }, 1], ["That's not right, keep playing", () => { if (live()) { board(); mv.length % 2 ? white() : mine("OK, keep playing. Capture the stones you disagree about, then pass again."); } }]);
     } catch (e) { broke(e); }
   }
   async function end(lead) {
-    turn = false; tap = null; const win = lead !== null && lead > 0, at = stamp(); acts(); say('Looking for your biggest mistakes…', 'think');
-    const o = { at, lv, win, n: mv.length, mv, t: 'f', s: lead }; S.games.push(o); if (run) { delete run.g; keepRun(); } let kept = [];
+    turn = false; tap = null; tools(0); $('control').hidden = true; const win = lead !== null && lead > 0, at = stamp(); acts(); say('Looking for your biggest mistakes…', 'think');
+    const o = { at, lv, win, n: mv.length, mv, t: 'f', s: lead, ...(backs ? { back: backs } : {}) }; S.games.push(o); if (run) { delete run.g; keepRun(); } let kept = [];
     try {
       const v = await Promise.all(ev.map(e => e?.catch(() => null))), rank = [];
       for (let i = 0; i < mv.length; i += 2) if (mv[i] >= 0 && v[i] && v[i + 1]) rank.push([F.cost(v[i], v[i + 1]), i]);
@@ -411,7 +482,7 @@ async function fullGame(onDone) {
   }
   tap = move;
   if (mv.length > 1 && mv.at(-1) === -1 && mv.at(-2) === -1) count(); else if (mv.length % 2) white();
-  else mine(mv.length ? 'Your game is still here. Your turn, as Black.' : "You're Black and you go first. You score a point for each of your stones on the board and each empty point you've surrounded.");
+  else mine(mv.length ? 'Your game is still here. Your turn, as Black.' : "You're Black and you go first. You score a point for each of your stones on the board and each empty point you've surrounded." + (map ? ' The squares show who controls each point, and bigger ones are more certain.' : ''));
 }
 
 /* ---- A session is a list of small steps ---- */
@@ -423,10 +494,24 @@ function learn(i) {
   if (i.steps) i.steps.forEach((_, s) => L.push({ t: 'demo', k: i.k, s, ph: 1 })); else L.push({ t: 'demo', k: i.k, id: ids.shift(), ph: 1 });
   ids.forEach(id => L.push({ t: 'puz', id, ph: 1 })); L.push({ t: 'learnt', k: i.k, ph: 1 }); return L;
 }
+/* How a topic is going: puzzles solved at the latest try, and the share right first time lately. */
+function topic(k) { const last = new Map(), all = PROB.filter(q => q.k === k); for (const t of S.tries) if (byId[t.i]?.k === k) last.set(t.i, t.ok); const r = S.tries.filter(t => byId[t.i]?.k === k).slice(-8); return { all: all.length, solved: [...last.values()].filter(Boolean).length, rate: r.length ? r.filter(t => t.ok).length / r.length : null, n: r.length }; }
+/* Ten puzzles. One topic, or a mix that leans toward the topics that are going worst. Harder ones once a topic is going well. */
+function puzzles(k) {
+  const take = (k, n) => { const t = topic(k), seen = new Set(S.tries.map(x => x.i)), L = PROB.filter(q => q.k === k), fresh = L.filter(q => !seen.has(q.id)), pool = fresh.length >= n ? fresh : [...fresh, ...L.filter(q => seen.has(q.id)).sort(() => Math.random() - .5)]; const skip = t.rate > .8 && fresh.length > n ? Math.floor((fresh.length - n) / 2) : 0; return pool.slice(skip, skip + n).map(q => q.id); };
+  let ids; if (k) ids = take(k, 10); else {
+    const known = IDEAS.filter(i => S.ideas[i.k] || topic(i.k).n), L = (known.length > 2 ? known : IDEAS.slice(0, 3)).map(i => { const t = topic(i.k); return [i.k, t.rate === null ? .5 : t.rate - Math.min(t.n, 8) * .001]; }).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    const share = [3, 2, 2, 1, 1, 1], want = {}; for (let i = 0, left = 10; left > 0; i++) { const j = i % L.length, n = Math.min(left, share[i % share.length]); want[L[j]] = (want[L[j]] || 0) + n; left -= n; }
+    ids = Object.entries(want).flatMap(([k, n]) => take(k, n)).sort(() => Math.random() - .5);
+  }
+  begin({ kind: 'extra', i: 0, set: [0, 0], pack: k, q: ids.map(id => ({ t: 'puz', id, ph: 1 })) });
+}
 function weakest() { const sc = IDEAS.map(i => { const r = S.tries.filter(t => t.i.startsWith(i.k)).slice(-12); return [i.k, r.length ? r.filter(t => t.ok).length / r.length : 0]; }).sort((a, b) => a[1] - b[1]); return [...unseen(sc[0][0], 3), ...unseen(sc[1][0], 2)]; }
+/* The day's game grows with the lessons: Atari Go, then Capture Five, then full 9×9 with the coach. */
+const sessionGame = () => { const s = nextIdea()?.s || (nextIdea() ? 1 : 3); return ['game', 'five', 'full'][s - 1]; };
 function today() {
   const n = nextIdea(), q = due().slice(0, 5).map(id => ({ t: 'puz', id, ph: 0 }));
-  q.push(...(n ? learn(n) : weakest().map(id => ({ t: 'puz', id, ph: 1 }))), { t: 'game', ph: 2 });
+  q.push(...(n ? learn(n) : weakest().map(id => ({ t: 'puz', id, ph: 1 }))), { t: sessionGame(), ph: 2 });
   begin({ kind: 'day', i: 0, q });
 }
 function begin(r) { run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
@@ -436,19 +521,19 @@ function next() {
   if (!s) return done();
   const go = () => { run.i++; keepRun(); next(); }, i = s.k && idea(s.k);
   if (s.t === 'demo') {
-    const st = i.steps?.[s.s], q = st ? { k: i.k, b: [...st.b].join(''), t: at(st.t), u: st.u && at(st.u), ok: i.k === 'lib' ? G.group(st.b, at(st.t)).l : st.ok.map(at), say: st.say, demo: 1 } : { ...byId[s.id], say: i.intro };
+    const st = i.steps?.[s.s], q = st ? i.choice ? { k: i.k, b: [...st.b].join(''), t: at(st.t), a: st.a, say: st.say } : { k: i.k, b: [...st.b].join(''), t: at(st.t), u: st.u && at(st.u), ok: i.k === 'lib' ? G.group(st.b, at(st.t)).l : st.ok.map(at), say: st.say, demo: 1 } : { ...byId[s.id], say: i.intro };
     puzzle(q, i.name, go);
-  } else if (s.t === 'puz') { const q = byId[s.id] || S.cards[s.id]?.q; if (!q) return go(); (q.mv ? recap : puzzle)(q, q.mv ? 'Key moment from your game' : s.ph === 0 ? 'Review' : idea(q.k)?.name || 'Key moment', ok => { grade(s.id, ok); go(); }); }
+  } else if (s.t === 'puz') { const q = byId[s.id] || S.cards[s.id]?.q; if (!q) return go(); (q.mv ? recap : puzzle)(q, q.mv ? 'Key moment from your game' : s.ph === 0 ? 'Review' : idea(q.k)?.name || 'Key moment', ok => { grade(s.id, ok); if (run.set) run.set[ok ? 0 : 1]++; go(); }); }
   else if (s.t === 'learnt') { S.ideas[s.k] = S.ideas[s.k] || stamp(); save(); go(); }
-  else if (s.t === 'game' || s.t === 'full') (s.t === 'full' ? fullGame : atari)((kept, win) => { run.win = win; run.kept = kept.length; kept.forEach((id, i) => run.q.push({ t: 'keep', id, ph: 3, n: kept.length > 1 ? ` ${i + 1} of ${kept.length}` : '' })); go(); });
+  else if (s.t === 'game' || s.t === 'full' || s.t === 'five') (s.t === 'full' ? fullGame : atari)((kept, win) => { run.win = win; run.kept = kept.length; kept.forEach((id, i) => run.q.push({ t: 'keep', id, ph: 3, n: kept.length > 1 ? ` ${i + 1} of ${kept.length}` : '' })); go(); }, s.t === 'five' ? 5 : 1);
   else if (s.t === 'keep') { const q = S.cards[s.id]?.q; if (!q) return go(); recap(q, 'Key moment' + (s.n || ''), go, run.i < run.q.length - 1 && (() => { run.i = run.q.length; keepRun(); next(); })); }
 }
 function done() {
-  tap = null; tok++; const full = run.kind === 'day', kept = run.kept, taught = [...run.q].reverse().find(s => s.t === 'learnt'), played = run.q.some(s => s.t === 'game' || s.t === 'full'), again = run.q.some(s => s.t === 'full') ? 'full' : 'game';
+  tap = null; tok++; const full = run.kind === 'day', kept = run.kept, taught = [...run.q].reverse().find(s => s.t === 'learnt'), game = run.q.find(s => ['game', 'full', 'five'].includes(s.t)), played = !!game, again = game?.t, set = run.set;
   if (full && !S.days.includes(day())) { S.days.push(day()); save(); }
   show(new Uint8Array(A)); tag(); $('title').textContent = full ? 'Done for today' : 'Done';
-  const bits = []; if (taught) bits.push(`You finished the “${idea(taught.k).name}” lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push(`You'll see the key moment${kept > 1 ? 's' : ''} again in tomorrow's review.`); if (!bits.length) bits.push("That's all of them.");
-  say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]);
+  const bits = [], again0 = run.pack; if (taught) bits.push(`You finished the “${idea(taught.k).name}” lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push(`You'll see the key moment${kept > 1 ? 's' : ''} again in tomorrow's review.`); if (set) bits.push(`You got ${set[0]} of ${set[0] + set[1]} right on the first try.${set[1] ? " You'll see the ones you missed again tomorrow." : ''}`); if (!bits.length) bits.push("That's all of them.");
+  say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ...(again ? [['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]] : set ? [['More puzzles', () => puzzles(again0)]] : [])); 
   run = null; keepRun();
 }
 function leave() { tok++; tap = null; $('work').hidden = true; $('home').hidden = false; document.body.classList.remove('working'); view(); home(); scrollTo(0, 0); }
@@ -458,11 +543,11 @@ function syncText() {
   $('sync').textContent = { cloud: "Your progress is saved to your Claude account, so you'll see it anywhere you're signed in.", code: 'Your progress syncs to every device that uses your code.', local: 'Your progress is only saved in this browser.', stuck: "Your progress is saved in this browser, but syncing isn't working right now. It'll try again after your next move.", none: "This browser isn't letting Goxira save. Copy a backup before you close the page." }[sync];
 }
 /* The diagram beside today's idea, drawn to the design system's board standard. */
-const FIG = { lib: 'This stone has four liberties.', cap: 'The white stone is in atari.', esc: 'The black stone is in atari.', dbl: 'Find the double atari.', lad: 'Capture the ringed stone in a ladder.', net: 'Trap the ringed stone in a net.', con: 'Connect the ringed stones.', cut: 'Cut the ringed stones apart.', eye: 'Black needs two eyes.', fal: 'One of these eyes is false.', kil: 'Stop White from making two eyes.' };
+const FIG = { ter: 'Whose point is this?', ded: 'Alive or dead?', cnt: "Who's ahead?", ctl: 'Who controls this point?', end: 'Is this game over?', lib: 'This stone has four liberties.', cap: 'The white stone is in atari.', esc: 'The black stone is in atari.', dbl: 'Find the double atari.', lad: 'Capture the ringed stone in a ladder.', net: 'Trap the ringed stone in a net.', con: 'Connect the ringed stones.', cut: 'Cut the ringed stones apart.', eye: 'Black needs two eyes.', fal: 'One of these eyes is false.', kil: 'Stop White from making two eyes.' };
 function figure(i) {
   const st = i.steps?.[0], q = st ? null : PROB.find(p => p.k === i.k); if (!st && !q) return;
   const b = st ? st.b : Uint8Array.from(q.b, Number), t = st ? at(st.t) : q.t, u = st ? st.u && at(st.u) : q.u;
-  $('figure').innerHTML = goban(b, { ring: i.k === 'lib' ? [] : rings(b, i.k, t, u), mark: i.k === 'lib' ? G.group(b, t).l : [] });
+  $('figure').innerHTML = goban(b, { ring: i.k === 'lib' ? [] : rings(b, i.k, t, u), mark: i.k === 'lib' ? G.group(b, t).l : i.k === 'ter' || i.k === 'ctl' ? [t] : [] });
   $('figcap').textContent = FIG[i.k];
 }
 function goban(b, { ring = [], mark = [] } = {}) {
@@ -475,11 +560,11 @@ function goban(b, { ring = [], mark = [] } = {}) {
   return `<svg viewBox="0 0 356 356" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
 }
 function stats() {
-  const f = fullGames(), a = atariGames(), w = l => l.filter(g => g.win).length, ok = S.tries.filter(t => t.ok).length;
-  $('stats').replaceChildren(...[['Days practiced', S.days.length ? plural(S.days.length, 'day') : 'None yet'], ['Lessons finished', `${Object.keys(S.ideas).length} of ${IDEAS.length}`], ['Solved on the first try', S.tries.length ? `${ok} of ${S.tries.length}` : 'None yet'], ['Atari Go', a.length ? `Level ${level()}, ${w(a)} of ${a.length} won` : 'Not played yet'], ['Full 9×9 games', f.length ? `Level ${fullLevel()}, ${w(f)} of ${f.length} won` : 'Not played yet']].flatMap(([k, v]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = k; d.textContent = v; d.className = 'gx-num'; return [t, d]; }));
+  const f = fullGames(), a = atariGames(), c = fiveGames(), w = l => l.filter(g => g.win).length, ok = S.tries.filter(t => t.ok).length;
+  $('stats').replaceChildren(...[['Days practiced', S.days.length ? plural(S.days.length, 'day') : 'None yet'], ['Lessons finished', `${Object.keys(S.ideas).length} of ${IDEAS.length}`], ['Solved on the first try', S.tries.length ? `${ok} of ${S.tries.length}` : 'None yet'], ['Atari Go', a.length ? `Level ${level()}, ${w(a)} of ${a.length} won` : 'Not played yet'], ['Capture Five', c.length ? `Level ${fiveLevel()}, ${w(c)} of ${c.length} won` : 'Not played yet'], ['Full 9×9 games', f.length ? `Level ${fullLevel()}, ${w(f)} of ${f.length} won` : 'Not played yet']].flatMap(([k, v]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = k; d.textContent = v; d.className = 'gx-num'; return [t, d]; }));
 }
-/* Study, Board and Profile are views of one page, named in the address after the #. */
-const VIEWS = ['study', 'board', 'profile'];
+/* Study, Puzzles, Board and Profile are views of one page, named in the address after the #. */
+const VIEWS = ['study', 'puzzles', 'board', 'profile'];
 function view() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'study';
   for (const x of VIEWS) $('view-' + x).hidden = x !== v;
@@ -491,13 +576,15 @@ function home() {
   $('today').textContent = run ? 'Continue' : did ? 'Start another session' : "Start today's session";
   $('headline').textContent = run ? 'Pick up where you left off' : n ? n.name : 'Mixed practice';
   $('notice').hidden = true; confirmTwice = false; figure(n || IDEAS[0]);
-  $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + (n ? 'A short lesson with a few problems, then a quick game. It takes about ten minutes.' : 'A few problems on the things you find hardest, then a quick game.');
+  $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + `${n ? 'A short lesson with a few problems' : 'A few problems on the things you find hardest'}, then ${{ game: 'a quick game of Atari Go. It takes about ten minutes.', five: 'a game of Capture Five. It takes about fifteen minutes.', full: 'a full 9×9 game with the coach. It takes about twenty-five minutes.' }[sessionGame()]}`;
   $('stages').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), num = L.filter(i => S.ideas[i.k]).length;
     return `<section><div class="gx-stage-header"><h2 class="gx-h2">Stage ${s + 1}: ${title}</h2><span class="gx-kicker gx-num">${num} / ${L.length} finished</span></div><div class="gx-stage-grid">${L.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Finished', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('')}</div></section>`; }).join('');
+  $('topics').innerHTML = IDEAS.map(i => { const t = topic(i.k), weak = t.n > 3 && t.rate < .6; return `<button type="button" class="topic" data-k="${i.k}"><span class="gx-lesson-title">${i.name}</span><span class="topic-note">${weak ? 'Needs work' : ''}</span><span class="gx-num topic-num">${t.solved} / ${t.all}</span></button>`; }).join('');
+  const five = fiveLevel(), fv = fiveGames(); $('cvsay').textContent = `Level ${five} of 9. ${G.LEVELS[five].say}.`; $('cv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < five ? 'on' : ''}"></i>`).join('');
   $('lvsay').textContent = `Level ${l} of 9. ${G.LEVELS[l].say}.`; $('lv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
   $('lvnote').textContent = 'The first player to capture anything wins. A game takes a few minutes.';
   const dots = (l, w) => l.slice(-10).map(g => `<i class="gx-stone-dot gx-stone-dot--${g.win ? 'done' : 'open'}" title="${g.win ? 'Won' : 'Lost'} at level ${+g.lv}"></i>`).join('') + (l.length ? `<span>${plural(w, 'win')} in ${plural(l.length, 'game')}</span>` : '');
-  $('dots').innerHTML = dots(atariGames(), w); const fl = fullLevel(), fg = fullGames(); $('fdots').innerHTML = dots(fg, fg.filter(g => g.win).length);
+  $('dots').innerHTML = dots(atariGames(), w); $('cdots').innerHTML = dots(fv, fv.filter(g => g.win).length); const fl = fullLevel(), fg = fullGames(); $('fdots').innerHTML = dots(fg, fg.filter(g => g.win).length);
   $('flv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < fl ? 'on' : ''}"></i>`).join(''); $('flvsay').textContent = `Level ${fl} of 9. ${F.LEVELS[fl].say}.`; $('playfull').textContent = run?.g?.f ? 'Continue your full game' : 'Play a full game';
   const all = Object.values(S.cards).filter(c => c.step < 4).length;
   $('pile').textContent = !all ? "There's nothing to review yet. Problems you get wrong will come back here a day later, then after 3, 7 and 21 days. So will the key moments from your games." : `${d ? `${plural(d, 'position')} due today` : 'Nothing due today'}, ${all} in total.`;
@@ -514,6 +601,9 @@ async function start() {
   try { PROB = await (await fetch('problems.json')).json(); } catch { $('notice').hidden = false; $('notice').textContent = "The problems didn't load. Check your connection and reload the page."; return; }
   byId = Object.fromEntries(PROB.map(q => [q.id, q])); $('today').disabled = false; home();
   $('today').onclick = () => run ? begin(run) : today();
+  $('mixed').onclick = () => replaceRun(() => puzzles());
+  $('topics').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) replaceRun(() => puzzles(k)); };
+  $('playfive').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'five', ph: 2 }] }));
   $('justplay').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'game', ph: 2 }] }));
   $('playfull').onclick = () => run?.g?.f ? begin(run) : replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'full', ph: 2 }] }));
   $('revnow').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: due().slice(0, 10).map(id => ({ t: 'puz', id, ph: 0 })) }));

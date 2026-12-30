@@ -175,11 +175,13 @@ function rescue(b, t, ko = -1) {
 /* The Black moves worth looking at again after an Atari Go game, oldest first, at most max of them.
    seq is [{b, ko, p}], the position before each Black move and the move played.
    A won game gives only captures that were missed; a lost one also gives moves that let White win stones. */
-function turningPoints(seq, won, max = 3) {
+function turningPoints(seq, won, max = 3, race = false) {
   const found = [], prey0 = new Set(); let wide = null, lastDanger = 1e9;
   for (let i = seq.length - 1; i >= 0 && found.length < max; i--) {
     const { b, ko, p } = seq[i];
     const prey = groups(b, W).filter(g => g.l.length === 1 && g.l[0] !== ko), eat = [...new Set(prey.map(g => g.l[0]))];
+    /* when several captures are needed, saving more stones than you could take is not a mistake */
+    if (race && eat.length && !eat.includes(p)) { const at = groups(b, B).filter(g => g.l.length === 1), r = play(b, p, B, ko), kept = at.filter(g => r && r.b[g.s[0]] && group(r.b, g.s[0]).l.length > 1).reduce((n, g) => n + g.s.length, 0); if (r && (r.cap.length || kept >= Math.max(...prey.map(g => g.s.length)))) continue; }
     if (eat.length && !eat.includes(p)) {
       /* missing the same stones for several turns is one mistake */
       const ring = prey.flatMap(g => g.s); if (!ring.some(q => prey0.has(q))) found.push({ kind: 'missed', i, b, ko, played: p, ok: eat, ring });

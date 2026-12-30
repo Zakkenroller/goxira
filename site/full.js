@@ -39,7 +39,7 @@ async function search(mv, visits, komi) {
     type: 'katago:analyze', id: i, analysisGroup: 'interactive', modelUrl: base() + 'net.bin', backend: 'auto', board: grid(bs[n - 1]),
     previousBoard: n > 1 ? grid(bs[n - 2]) : undefined, previousPreviousBoard: n > 2 ? grid(bs[n - 3]) : undefined, currentPlayer: mv.length % 2 ? 'white' : 'black',
     moveHistory: mv.map((p, k) => ({ x: p < 0 ? -1 : p % 9, y: p < 0 ? -1 : (p / 9) | 0, player: k % 2 ? 'white' : 'black' })),
-    komi, rules: 'chinese', topK: 20, visits, maxTimeMs: 20000, batchSize: 4, ownershipMode: 'root', reuseTree: false, ignorePreRootHistory: false }); });
+    komi, rules: 'chinese', topK: 20, visits, maxTimeMs: 20000, batchSize: 4, ownershipMode: 'tree', reuseTree: false, ignorePreRootHistory: false }); });
   const at = m => m.x < 0 ? -1 : m.y * 9 + m.x;
   return { lead: a.rootScoreLead, own: Array.from(a.ownership).slice(0, A), pol: Array.from(a.policy).slice(0, A),
     moves: [...a.moves].sort((p, q) => p.order - q.order).map(m => ({ p: at(m), lead: m.scoreLead, visits: m.visits, pv: m.pv })), raw: a };
@@ -101,5 +101,5 @@ function difference(b, best, got) {
   for (let p = 0; p < A; p++) { const d = best[p] - got[p]; if (d > .2) zone[AREA(p)] = (zone[AREA(p)] || 0) + d; }
   return { lost, missed, where: Object.entries(zone).sort((x, y) => y[1] - x[1])[0]?.[0] || '' };
 }
-root.Full = { cost, load, analyze, replay, choose, score, difference, LEVELS, komi };
+root.Full = { area: AREA, cost, load, analyze, replay, choose, score, difference, LEVELS, komi };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

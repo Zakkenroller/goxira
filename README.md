@@ -10,9 +10,12 @@ Everything runs in the browser. There is no engine server, database, login or pa
 
 - **Stage 1, Capture:** six ideas and 148 practice problems whose answers are checked by a capture solver
 - **Stage 2, Survive:** connecting, cutting, two eyes, false eyes and vital points, with 110 problems checked by a life-and-death solver
+- **Stage 3, Territory:** whose points are whose, dead stones, counting, reading the board and when to stop, with 99 questions
+- **Puzzles:** mixed sets that lean toward your weak topics, or one topic at a time
 - **Atari Go:** first to capture wins, against nine opponent levels
-- **Full 9×9 games:** a small KataGo network running in the page, nine levels, and a counted score
-- **Key moments:** the move that mattered most in a game is replayed, explained and brought back for review
+- **Capture Five:** first to capture five stones wins, a step between Atari Go and a full game
+- **Full 9×9 games:** a small KataGo network running in the page, nine levels, a counted score, and a coach that warns about bad moves, gives hints and shows who controls what
+- **Key moments:** up to three mistakes from each game are replayed, explained and brought back for review
 
 ## Run it on your computer
 
