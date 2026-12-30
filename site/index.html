@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Goxira</title>
-<meta name="claude:search" content="Goxira teaches the game of Go (baduk, weiqi) on a 9×9 board. A daily session gives a short review, one new idea about capturing, a game of Atari Go against an opponent that adjusts to the player, and one mistake to keep and practise. Full 9×9 games run against a KataGo engine inside the page. Quiet paper-and-ink design with light and dark modes.">
+<meta name="claude:search" content="Goxira teaches the game of Go (baduk, weiqi) on a 9×9 board, with short lessons on capturing, problems, spaced review, and games of Atari Go and full 9×9 Go against opponents that adjust to the player. Runs a KataGo engine in the browser. Light and dark modes.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Learn the game of Go on a 9×9 board: one idea, one quick game and one mistake worth keeping each day.">
+<meta name="description" content="Learn to play Go on a small board, with short lessons, problems and games.">
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
 <script src="theme.js"></script>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <style>
-:root{color-scheme:light;--fig-ring:var(--accent-vermilion);--fig-mark:var(--accent-vermilion)}:root[data-theme=dark]{color-scheme:dark;--fig-ring:#B83B2A;--fig-mark:#B83B2A}
+:root{color-scheme:light;--fig-mark:var(--accent-vermilion)}:root[data-theme=dark]{color-scheme:dark;--fig-mark:#B83B2A}
 *{min-width:0}[hidden]{display:none!important}body{overflow-x:clip}h1,h2,h3,p,dl,dd,figure{margin:0}h1,h2,h3{text-wrap:balance}
-.gx-btn{min-height:44px}[data-theme-toggle].gx-btn{width:44px;padding:0}
+.gx-btn{min-height:44px}@media(hover:none){.gx-btn-primary:hover:not(:disabled){background:var(--bg-inverse);border-color:var(--bg-inverse);color:var(--ink-inverse)}.gx-btn-secondary:hover:not(:disabled){background:none;border-color:var(--border-hairline)}}[data-theme-toggle].gx-btn{width:44px;padding:0}
 .gx-nav-link{min-height:44px;display:inline-flex;align-items:center}
 /* components.css hides the links below 900px but shows the tabs only below 768px; this closes the gap */
 @media(min-width:768px){.gx-nav-desktop{display:flex}}
@@ -42,20 +42,19 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
 #codes,#nocode,#hascode{display:grid;gap:var(--space-3);justify-items:start;width:100%}.row input{flex:1 1 15em;width:auto;min-height:44px}#mycode{font:500 18px/1.4 var(--font-mono);overflow-wrap:anywhere}
 ::placeholder{color:var(--ink-muted);opacity:1}
 
-/* The lesson and game screen. The board itself is redrawn in Phase 4. */
+/* The lesson and game screen. */
 .bar{padding-top:var(--space-3);display:flex;gap:var(--space-4);align-items:center}.bar [data-theme-toggle]{display:none}
 .phase{display:flex;gap:6px;flex:1}.phase span{flex:1;font:12px/1.4 var(--font-mono);color:var(--ink-muted);border-top:2px solid var(--border-hairline);padding-top:4px}.phase .on{border-color:var(--ink-primary);color:var(--ink-primary)}
 .stage{padding-block:var(--space-3) var(--space-6);display:grid;gap:var(--space-4)}
-#board{--line:var(--goban-grid);--ink:var(--goban-grid);--red:#B83B2A;width:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;font-family:var(--font-mono)}
+#board{--mark:#B83B2A;--mark-on-black:#E06352;width:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;font:3.2px var(--font-mono);fill:var(--goban-grid)}#board .grid{stroke:var(--goban-grid);stroke-linecap:square;fill:none}#board .grid path{stroke-width:1px;vector-effect:non-scaling-stroke}@media(min-width:768px){#board{font-size:2.2px}}
 #board:focus:not(:focus-visible){outline:none}.boardbox{background:var(--goban-wood);border:1px solid var(--goban-wood-edge);padding:2%}
 .side{display:grid;gap:var(--space-4);align-content:start}#note{border-left:2px solid var(--border-strong);max-width:none}#note[data-mood=glad]{border-left-color:var(--state-correct)}#note[data-mood=oops]{border-left-color:var(--state-mistake)}
 #note{display:grid;grid-template-columns:48px 1fr;gap:var(--space-4);align-items:start}#say{min-height:4.8em}#acts .gx-btn{flex:1 1 auto;font-size:1rem}
-@media(max-width:767px){.working .gx-header,.working .gx-mobile-tabs{display:none}body.working{padding-bottom:env(safe-area-inset-bottom,0px)}.bar [data-theme-toggle]{display:inline-flex;margin-left:auto}.stage{padding-top:var(--space-2)}#note{padding:var(--space-3) var(--space-4)}}
+@media(max-width:767px){.working .gx-header,.working .gx-mobile-tabs{display:none}body.working{padding-bottom:env(safe-area-inset-bottom,0px)}.bar [data-theme-toggle]{display:inline-flex;margin-left:auto}.stage{padding-top:var(--space-2)}.boardbox{margin-inline:calc(-1*var(--space-4));border-inline:0}#quit{width:44px;padding:0}#quit span{display:none}#note{padding:var(--space-3) var(--space-4)}}
 @media(min-width:768px){.stage{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:var(--space-6);padding-top:var(--space-5)}.boardbox{width:100%;max-width:calc(100dvh - 180px);justify-self:center}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="kb" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#5b5650"/><stop offset=".55" stop-color="#1d1a17"/><stop offset="1" stop-color="#090807"/></radialGradient><radialGradient id="kw" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#f1ece1"/><stop offset="1" stop-color="#c9bfac"/></radialGradient></defs></svg>
 <header class="gx-header"><div class="gx-container gx-header-inner">
   <a class="gx-brand" href="#study" data-view="study"><img src="assets/brand/hanko-seal.svg" width="24" height="24" alt=""><span>GOXIRA</span></a>
   <nav class="gx-nav-desktop" aria-label="Main"><a class="gx-nav-link" href="#study" data-view="study">Study</a><a class="gx-nav-link" href="#board" data-view="board">Board</a><a class="gx-nav-link" href="#profile" data-view="profile">Profile</a></nav>
@@ -67,39 +66,39 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
   <div class="view" id="view-study">
     <section class="hero">
       <div class="copy"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="72" height="72" alt="Goxira, a small horned kaiju holding a white Go stone"><p class="gx-kicker"><span class="gx-stone-dot gx-stone-dot--active"></span>Today's session</p>
-        <h1 class="gx-display" id="headline">Learn Go on a small board.</h1><p class="gx-lead" id="hello"></p>
+        <h1 class="gx-display" id="headline">Learn to play Go</h1><p class="gx-lead" id="hello"></p>
         <div class="actions"><button class="gx-btn gx-btn-primary" type="button" id="today">Start today's session</button><a class="gx-btn gx-btn-bracket" href="#board">Just play a game</a></div></div>
       <figure><div id="figure"></div><figcaption id="figcap"></figcaption></figure>
     </section>
     <section><div class="gx-stage-header"><h2 class="gx-h2">Stage 1: Capture</h2><span class="gx-kicker gx-num" id="learned"></span></div><div class="gx-stage-grid" id="ideas"></div></section>
-    <section class="block"><h2 class="gx-h3">Review pile</h2><p class="prose" id="pile"></p><button class="gx-btn gx-btn-secondary" type="button" id="revnow">Review now</button></section>
+    <section class="block"><h2 class="gx-h3">Review</h2><p class="prose" id="pile"></p><button class="gx-btn gx-btn-secondary" type="button" id="revnow">Review now</button></section>
   </div>
   <div class="view" id="view-board" hidden>
-    <section class="block"><p class="gx-kicker">Board</p><h1 class="gx-display">Play a game.</h1><p class="gx-lead">You never have to judge your opponent. Each win raises it one level and each loss lowers it one, so it settles where you win about half your games.</p></section>
+    <section class="block"><p class="gx-kicker">Board</p><h1 class="gx-display">Play a game</h1><p class="gx-lead">Your opponent gets a level harder each time you win and a level easier each time you lose.</p></section>
     <div class="two">
       <section class="block"><h2 class="gx-h2">Atari Go</h2><p class="prose" id="lvnote"></p><p id="lvsay"></p><div class="lv" id="lv" aria-hidden="true"></div><div class="dots" id="dots"></div><button class="gx-btn gx-btn-primary" type="button" id="justplay">Play Atari Go</button></section>
-      <section class="block"><h2 class="gx-h2">Full 9×9 game</h2><p class="prose">Surround more of the board than White. Ten to twenty minutes.</p><p id="flvsay"></p><div class="lv" id="flv" aria-hidden="true"></div><div class="dots" id="fdots"></div><button class="gx-btn gx-btn-primary" type="button" id="playfull">Play a full game</button></section>
+      <section class="block"><h2 class="gx-h2">Full 9×9 game</h2><p class="prose">The player who controls more of the board wins. A game takes 10 to 20 minutes.</p><p id="flvsay"></p><div class="lv" id="flv" aria-hidden="true"></div><div class="dots" id="fdots"></div><button class="gx-btn gx-btn-primary" type="button" id="playfull">Play a full game</button></section>
     </div>
   </div>
   <div class="view" id="view-profile" hidden>
-    <section class="block"><p class="gx-kicker">Profile</p><h1 class="gx-display">Your progress.</h1></section>
+    <section class="block"><p class="gx-kicker">Profile</p><h1 class="gx-display">Your progress</h1></section>
     <div class="two"><section class="block"><dl id="stats"></dl></section>
     <section class="block"><h2 class="gx-h3">Saving</h2><p class="prose" id="sync"></p>
       <div id="codes" hidden>
-        <div id="nocode"><button class="gx-btn gx-btn-secondary" type="button" id="mkcode">Sync with my other devices</button>
-          <label for="incode">Already have a sync code? Enter it here.</label><div class="row" style="width:100%"><input id="incode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"><button class="gx-btn gx-btn-secondary" type="button" id="usecode">Use this code</button></div></div>
-        <div id="hascode"><p class="prose">Your sync code. Enter it on each device. Anyone who has it can open and change your progress, so keep it private.</p><p id="mycode"></p><div class="row"><button class="gx-btn gx-btn-secondary" type="button" id="cpcode">Copy code</button><button class="gx-btn gx-btn-secondary" type="button" id="offcode">Stop syncing here</button></div></div>
+        <div id="nocode"><button class="gx-btn gx-btn-secondary" type="button" id="mkcode">Sync with another device</button>
+          <label for="incode">Already have a sync code?</label><div class="row" style="width:100%"><input id="incode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"><button class="gx-btn gx-btn-secondary" type="button" id="usecode">Use this code</button></div></div>
+        <div id="hascode"><p class="prose">This is your sync code. Enter it on your other devices. Anyone with the code can see and change your progress, so don't share it.</p><p id="mycode"></p><div class="row"><button class="gx-btn gx-btn-secondary" type="button" id="cpcode">Copy code</button><button class="gx-btn gx-btn-secondary" type="button" id="offcode">Stop syncing here</button></div></div>
         <p id="cmsg" role="status"></p></div>
-      <details><summary>Backup and starting over</summary><textarea id="code" rows="3" aria-label="Backup code" placeholder="Paste a backup code here to restore it"></textarea>
-      <div class="row" style="margin-top:12px"><button class="gx-btn gx-btn-secondary" type="button" id="bcopy">Copy my backup</button><button class="gx-btn gx-btn-secondary" type="button" id="brest">Restore from code</button><button class="gx-btn gx-btn-secondary" type="button" id="wipe">Start over</button></div><p id="bmsg" role="status" style="margin-top:12px"></p></details></section></div>
+      <details><summary>Back up or start over</summary><textarea id="code" rows="3" aria-label="Backup" placeholder="To restore a backup, paste it here"></textarea>
+      <div class="row" style="margin-top:12px"><button class="gx-btn gx-btn-secondary" type="button" id="bcopy">Copy backup</button><button class="gx-btn gx-btn-secondary" type="button" id="brest">Restore backup</button><button class="gx-btn gx-btn-secondary" type="button" id="wipe">Start over</button></div><p id="bmsg" role="status" style="margin-top:12px"></p></details></section></div>
   </div>
 </main>
 
 <section id="work" class="gx-container" hidden>
-  <div class="bar"><button class="gx-btn gx-btn-secondary" type="button" id="quit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg>Leave</button><div class="phase" id="phase"></div><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
+  <div class="bar"><button class="gx-btn gx-btn-secondary" type="button" id="quit" aria-label="Leave"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg><span>Leave</span></button><div class="phase" id="phase"></div><button class="gx-btn gx-btn-secondary" type="button" data-theme-toggle aria-label="Switch theme"></button></div>
   <div class="stage">
     <div class="boardbox"><svg id="board" viewBox="0 0 100 102" tabindex="0" role="application" aria-label="Go board, 9 by 9. Use the arrow keys to move and Enter to play."></svg></div>
-    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="48" height="48" alt=""><p id="say" role="status" aria-live="polite"></p></div><div class="row" id="acts"></div></div>
+    <div class="side"><h1 class="gx-h2" id="title"></h1><div class="gx-kifu-note" id="note"><img class="gx-pixel" src="assets/sprites/goxira-meditating-24.svg" width="48" height="48" alt=""><div><p class="gx-kifu-move gx-num" id="tag" hidden></p><p id="say" role="status" aria-live="polite"></p></div></div><div class="row" id="acts"></div></div>
   </div>
 </section>
 
