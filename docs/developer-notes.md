@@ -33,6 +33,8 @@ Write like a person at a Go club: short, plain sentences, contractions, and the 
 - If anything in `site/engine/` changes, raise `V` in `site/sw.js`, or returning visitors keep the old engine.
 - The small network's own score estimate drifts in finished positions. `score()` counts the board instead.
 - `app.js` also runs as a private Claude artifact, where `window.claude` exists and syncing uses that account.
+- Never renumber or change the problems already in `problems.json`. People's saved reviews refer to them by id. `tools/make-survive.cjs` adds the stage 2 ones and leaves stage 1 alone.
+- A cancelled sync code leaves a marker in the store. Do not delete it, or a device that still has the code will start it up again.
 - Problem answers are checked by `npm test`. Run it after touching `go.js` or `problems.json`.
 
 ## Deploying
@@ -41,7 +43,8 @@ Work on a branch and open a pull request, so Netlify can build a preview. On the
 
 ## Next
 
-1. Redesign, phase 5: the Pavilion
-2. Stage 2, Survive: connecting, cutting, two eyes, false eyes
+1. 13×13
+2. Importing games from OGS, then 19×19
 3. Stage 3, Finish a game: territory, when to pass, counting
-4. Later: 13×13, then 19×19
+4. More problems, and opponents that make human mistakes (test KataGo's human-style network first)
+5. Redesign phase 5, the Pavilion, once real texts are chosen and their rights checked

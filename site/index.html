@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Goxira</title>
-<meta name="claude:search" content="Goxira teaches the game of Go (baduk, weiqi) on a 9×9 board, with short lessons on capturing, problems, spaced review, and games of Atari Go and full 9×9 Go against opponents that adjust to the player. Runs a KataGo engine in the browser. Light and dark modes.">
+<meta name="claude:search" content="Goxira teaches the game of Go (baduk, weiqi) on a 9×9 board, with short lessons on capturing and keeping groups alive, problems, spaced review, and games of Atari Go and full 9×9 Go against opponents that adjust to the player. Runs a KataGo engine in the browser. Light and dark modes.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Learn to play Go on a small board, with short lessons, problems and games.">
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
@@ -22,7 +22,7 @@
 .gx-lesson-cell{border-width:0 1px 1px 0;border-style:solid;border-color:var(--border-hairline);font:inherit;text-align:left;cursor:pointer;width:100%}
 /* six lessons: three columns leave no empty cells */
 @media(min-width:961px){.gx-stage-grid{grid-template-columns:repeat(3,1fr)}}
-.gx-lesson-title,.gx-lesson-desc{display:block}.cell-top{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stages{display:grid;gap:var(--space-8)}.gx-lesson-title,.gx-lesson-desc{display:block}.cell-top{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
 @media(max-width:480px){.gx-lesson-cell{justify-content:flex-start;gap:16px}.cell-top{flex-direction:row-reverse}}
 .view{padding-block:var(--space-8) var(--space-10);display:grid;gap:var(--space-10)}
 .hero{display:grid;gap:var(--space-6);align-items:center}.copy{display:grid;gap:var(--space-4);justify-items:start}
@@ -70,7 +70,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
         <div class="actions"><button class="gx-btn gx-btn-primary" type="button" id="today">Start today's session</button><a class="gx-btn gx-btn-bracket" href="#board">Just play a game</a></div></div>
       <figure><div id="figure"></div><figcaption id="figcap"></figcaption></figure>
     </section>
-    <section><div class="gx-stage-header"><h2 class="gx-h2">Stage 1: Capture</h2><span class="gx-kicker gx-num" id="learned"></span></div><div class="gx-stage-grid" id="ideas"></div></section>
+    <div class="stages" id="stages"></div>
     <section class="block"><h2 class="gx-h3">Review</h2><p class="prose" id="pile"></p><button class="gx-btn gx-btn-secondary" type="button" id="revnow">Review now</button></section>
   </div>
   <div class="view" id="view-board" hidden>
@@ -87,7 +87,7 @@ input,textarea{font:16px/1.4 var(--font-mono);background:var(--bg-surface);color
       <div id="codes" hidden>
         <div id="nocode"><button class="gx-btn gx-btn-secondary" type="button" id="mkcode">Sync with another device</button>
           <label for="incode">Already have a sync code?</label><div class="row" style="width:100%"><input id="incode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"><button class="gx-btn gx-btn-secondary" type="button" id="usecode">Use this code</button></div></div>
-        <div id="hascode"><p class="prose">This is your sync code. Enter it on your other devices. Anyone with the code can see and change your progress, so don't share it.</p><p id="mycode"></p><div class="row"><button class="gx-btn gx-btn-secondary" type="button" id="cpcode">Copy code</button><button class="gx-btn gx-btn-secondary" type="button" id="offcode">Stop syncing here</button></div></div>
+        <div id="hascode"><p class="prose">This is your sync code. Enter it on your other devices. Anyone with the code can see and change your progress, so don't share it.</p><p id="mycode"></p><div class="row"><button class="gx-btn gx-btn-secondary" type="button" id="cpcode">Copy code</button><button class="gx-btn gx-btn-secondary" type="button" id="offcode">Stop syncing here</button><button class="gx-btn gx-btn-secondary" type="button" id="killcode">Cancel this code</button></div></div>
         <p id="cmsg" role="status"></p></div>
       <details><summary>Back up or start over</summary><textarea id="code" rows="3" aria-label="Backup" placeholder="To restore a backup, paste it here"></textarea>
       <div class="row" style="margin-top:12px"><button class="gx-btn gx-btn-secondary" type="button" id="bcopy">Copy backup</button><button class="gx-btn gx-btn-secondary" type="button" id="brest">Restore backup</button><button class="gx-btn gx-btn-secondary" type="button" id="wipe">Start over</button></div><p id="bmsg" role="status" style="margin-top:12px"></p></details></section></div>
