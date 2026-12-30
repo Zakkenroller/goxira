@@ -1,39 +1,62 @@
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/:splat"
-  status = 200
-
 [build]
-  command = "bash generate-repo-export.sh"
-  publish = "."
+  publish = "site"
   functions = "functions"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [functions]
   node_bundler = "esbuild"
 
-[functions."katago-move"]
-  timeout = 26
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
 
-[functions."game-summary"]
-  timeout = 26
+# Pages of the first version
+[[redirects]]
+  from = "/home.html"
+  to = "/"
+  status = 302
 
-[functions."game-katago"]
-  timeout = 26
+[[redirects]]
+  from = "/auth.html"
+  to = "/"
+  status = 302
 
-[functions."game-comment"]
-  timeout = 26
+[[redirects]]
+  from = "/assess.html"
+  to = "/"
+  status = 302
 
-[functions."analyze-move"]
-  timeout = 26
+[[redirects]]
+  from = "/play.html"
+  to = "/"
+  status = 302
 
-[functions."game-hint"]
-  timeout = 26
+[[redirects]]
+  from = "/problems.html"
+  to = "/"
+  status = 302
 
-[functions."evaluate-move"]
-  timeout = 26
+[[redirects]]
+  from = "/profile.html"
+  to = "/"
+  status = 302
 
-[functions."joseki-deviation"]
-  timeout = 26
+[[redirects]]
+  from = "/progress.html"
+  to = "/"
+  status = 302
 
-[functions."atari-move"]
-  timeout = 26
+[[redirects]]
+  from = "/review.html"
+  to = "/"
+  status = 302
+
+[[redirects]]
+  from = "/joseki.html"
+  to = "/"
+  status = 302
