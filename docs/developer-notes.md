@@ -12,6 +12,21 @@ Goxira teaches Go to people who know the rules but rarely play. The goal is that
 - **Equal on phone and desktop.** Check every change at about 384px and 1200px wide.
 - **Plain HTML, CSS and JavaScript.** No framework and no build step for `site/`.
 
+## Design system
+
+"The Quiet Grid" is being brought in over five phases. The spec is `docs/design-system/CLAUDE_HANDOFF.md`, and `/design-system/` on the site shows it live. Phases 1 to 4 are done. Phase 5, the Pavilion, waits for real texts with checked rights.
+
+- `site/tokens.css` and `site/components.css` are the handoff's files. The only change is `--ink-muted`, darkened in light mode and lightened in dark mode so small text reaches 4.5:1. Page-specific overrides are in `index.html`.
+- Study, Board and Profile are views of one page, chosen by the `#` in the address.
+- Fonts are served from `site/fonts/`, not Google, because of the outside-services rule above.
+- Text on the reference page is sample text. Do not copy its koan, problem number or engine figures into the app.
+
+- On the board, a ring in the stone's opposite colour marks the stones being discussed. Vermilion marks the last move and atari.
+
+## Writing
+
+Write like a person at a Go club: short, plain sentences, contractions, and the Go word once it has been taught. Avoid slogans, "not X, but Y" contrasts, tidy lists of three, and dramatic colons. Say what happened, then what to do.
+
 ## Things that are easy to break
 
 - Saved progress lives in localStorage under `goxira-1`, and in people's sync stores. Keep the shape of `fresh()` in `app.js`, or convert old data. `merge()` must give the same result on every device.
@@ -26,7 +41,7 @@ Work on a branch and open a pull request, so Netlify can build a preview. On the
 
 ## Next
 
-1. Visual redesign: the owner is not happy with the graphics
+1. Redesign, phase 5: the Pavilion
 2. Stage 2, Survive: connecting, cutting, two eyes, false eyes
 3. Stage 3, Finish a game: territory, when to pass, counting
 4. Later: 13×13, then 19×19

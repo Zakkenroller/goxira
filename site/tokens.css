@@ -1,0 +1,143 @@
+/* ==========================================================================
+   GOXIRA DESIGN SYSTEM — TOKENS (v1.0)
+   Theme A (Default): "Sumi-Bit / Washi" (Light Mode)
+   Theme B ([data-theme="dark"]): "Kaya & Obsidian" (Dark Mode)
+   Zero gradients. Zero drop shadows. Hairline precision + archival contrast.
+   ========================================================================== */
+
+:root {
+  /* --- Surface Palette (Light / Washi Paper) --- */
+  --bg-canvas: #F5F2EB;         /* Primary archival washi background */
+  --bg-surface: #FAF8F3;        /* Subtle elevated paper / callout fill */
+  --bg-subtle: #EDE9DF;         /* Hover fills, quiet secondary blocks */
+  --bg-inverse: #16181C;        /* Primary CTA background */
+
+  /* --- Ink / Typography Palette --- */
+  --ink-primary: #16181C;       /* Primary body & headings (WCAG AAA on #F5F2EB: 15.8:1) */
+  --ink-secondary: #4A4E54;     /* Supporting copy, subtitles (WCAG AA: 7.4:1) */
+  --ink-muted: #686C72;         /* Metadata, coordinates, captions (WCAG AA: 4.72:1 on canvas) */
+  --ink-inverse: #F5F2EB;       /* Text on dark primary buttons */
+
+  /* --- Structural Borders (Hairlines replace card shadows) --- */
+  --border-hairline: #DBD6CA;   /* Primary 1px rules & table dividers */
+  --border-strong: #16181C;     /* Active focus, bracketed buttons, active tabs */
+  --border-subtle: #E7E3D9;     /* Ultra-faint background grid / minor rules */
+
+  /* --- Brand & Disciplined Accents --- */
+  --accent-vermilion: #B83B2A;  /* Hanko seal, last-move indicator, active cue */
+  --accent-vermilion-hover: #9A2F21;
+  --accent-kaya: #C8A977;       /* Warm wood divider / secondary accent */
+
+  /* --- Goban & Stone Rendering Tokens --- */
+  --goban-wood: #D9BC89;        /* Desaturated kaya board surface */
+  --goban-wood-edge: #BFA06D;   /* 1px framed board border */
+  --goban-grid: #2C261E;        /* Crisp 1px intersection lines */
+  --goban-coord: #6E6A62;       /* Algebraic coordinates (A-T, 1-19) */
+  --stone-black: #181A1E;       /* Matte slate-black stone */
+  --stone-black-rim: #343840;   /* Subtle specular edge */
+  --stone-white: #F3EFE6;       /* Warm clamshell off-white stone */
+  --stone-white-rim: #B5AFA2;   /* Crisp stone outline on kaya */
+
+  /* --- KataGo & Semantic Study States (Muted, Never Neon) --- */
+  --state-correct: #3D6B4F;     /* Moss green — solved tsumego / good move */
+  --state-mistake: #B83B2A;     /* Vermilion — blunder / atari warning */
+  --state-info: #3A566E;        /* Indigo-slate — joseki note / variation */
+  --katago-own-black: rgba(22, 24, 28, 0.28);
+  --katago-own-white: rgba(245, 242, 235, 0.48);
+  --katago-best-move: #3D6B4F;
+  --katago-alt-move: #7A8B99;
+
+  /* --- Typography --- */
+  --font-serif: "Newsreader", "Shippori Mincho", "Iowan Old Style", Georgia, serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Fluid Type Scale */
+  --text-xs: 0.75rem;           /* 12px — metadata, coordinates, tab labels */
+  --text-sm: 0.875rem;          /* 14px — UI controls, secondary labels */
+  --text-base: 1rem;            /* 16px — body copy */
+  --text-lg: 1.125rem;          /* 18px — lead copy, koan text */
+  --text-xl: 1.375rem;          /* 22px — section titles */
+  --text-2xl: clamp(1.75rem, 3vw, 2.375rem);  /* 28–38px — page headings */
+  --text-hero: clamp(2.125rem, 4.5vw, 3.25rem); /* 34–52px — editorial display */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-editorial: 1.72;
+
+  --tracking-tight: -0.02em;
+  --tracking-wide: 0.08em;      /* Micro-labels (e.g., 01 / STAGE 1) */
+  --tracking-caps: 0.14em;      /* Wordmark & section kickers */
+
+  /* --- Strict 4px / 8px Spacing Scale --- */
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.5rem;    /* 24px */
+  --space-6: 2rem;      /* 32px */
+  --space-8: 3rem;      /* 48px */
+  --space-10: 4rem;     /* 64px */
+  --space-12: 5rem;     /* 80px */
+
+  /* --- Geometry (Strictly Architectural) --- */
+  --radius-none: 0px;
+  --radius-xs: 2px;     /* Default for buttons, inputs, callouts */
+  --radius-sm: 4px;     /* Absolute maximum for non-circular elements */
+  --radius-full: 9999px;/* ONLY for Go stones & tiny status dots */
+
+  /* --- Layout & Shell Dimensions --- */
+  --container-max: 1180px;
+  --measure-reading: 62ch;
+  --header-height-desktop: 64px;
+  --header-height-mobile: 52px;
+  --tabbar-height-mobile: 58px;
+
+  /* --- Motion (Crisp, Quiet, Zero Bounce) --- */
+  --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+
+  /* --- Z-Index Layers --- */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-tabbar: 50;
+  --z-drawer: 60;
+  --z-modal: 80;
+}
+
+/* ==========================================================================
+   DARK MODE: "Kaya & Obsidian"
+   ========================================================================== */
+[data-theme="dark"] {
+  --bg-canvas: #12151A;         /* Deep slate obsidian */
+  --bg-surface: #181C23;        /* Subtle panel surface */
+  --bg-subtle: #202630;         /* Interactive hover surface */
+  --bg-inverse: #C8A977;        /* Desaturated kaya gold primary CTA */
+
+  --ink-primary: #EAE6DE;       /* Clamshell off-white (14.4:1 on #12151A) */
+  --ink-secondary: #A6ACB5;     /* Calm neutral grey (7.6:1) */
+  --ink-muted: #868D98;         /* Metadata & coordinates (5.47:1 on canvas, 5.11:1 on surface) */
+  --ink-inverse: #12151A;       /* Dark obsidian ink on kaya button */
+
+  --border-hairline: #272D37;   /* Architectural dark 1px rule */
+  --border-strong: #EAE6DE;
+  --border-subtle: #1D222B;
+
+  --accent-vermilion: #D2503F;  /* Slightly lifted vermilion for dark contrast */
+  --accent-vermilion-hover: #E06352;
+  --accent-kaya: #C8A977;
+
+  --goban-wood: #C4A472;        /* Slightly toned kaya to prevent dark-mode glare */
+  --goban-wood-edge: #463B2A;
+  --goban-grid: #1E1914;
+  --goban-coord: #888F9A;
+
+  --state-correct: #5EA077;
+  --state-mistake: #D2503F;
+  --state-info: #789AB8;
+  --katago-own-black: rgba(16, 18, 22, 0.36);
+  --katago-own-white: rgba(234, 230, 222, 0.44);
+}

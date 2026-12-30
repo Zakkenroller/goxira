@@ -9,14 +9,14 @@ function load(progress = () => {}) {
   if (ready) return ready;
   ready = new Promise((ok, no) => {
     const fail = m => { ready = null; worker?.terminate(); worker = null; for (const w of wait.values()) w[1](Error(m)); wait.clear(); no(Error(m)); };
-    const slow = setTimeout(() => fail('The engine did not start within 90 seconds.'), 9e4);
+    const slow = setTimeout(() => fail("The engine didn't start."), 9e4);
     try { worker = new Worker(base() + 'worker.js', { name: base() }); } catch (e) { return fail(e.message); }
-    worker.onerror = e => fail(e.message || 'The engine file did not load.');
+    worker.onerror = e => fail(e.message || "The engine didn't load.");
     worker.onmessage = ({ data: m }) => {
       if (m.type === 'dl') progress(m.got);
-      else if (m.type === 'katago:init_result') { clearTimeout(slow); m.ok ? ok() : fail(m.error || 'The engine did not start.'); }
+      else if (m.type === 'katago:init_result') { clearTimeout(slow); m.ok ? ok() : fail(m.error || "The engine didn't start."); }
       else if (m.type === 'katago:fatal') fail(m.message);
-      else if (m.type === 'katago:analyze_result') { const w = wait.get(m.id); wait.delete(m.id); if (w) m.ok ? w[0](m.analysis) : w[1](Error(m.error || 'The search failed.')); }
+      else if (m.type === 'katago:analyze_result') { const w = wait.get(m.id); wait.delete(m.id); if (w) m.ok ? w[0](m.analysis) : w[1](Error(m.error || "The engine couldn't finish.")); }
     };
     worker.postMessage({ type: 'katago:init', modelUrl: base() + 'net.bin', backend: 'auto' });
   });
@@ -50,15 +50,15 @@ async function search(mv, visits, komi) {
    sharp how closely it follows the engine's instinct: low is loose, high is nearly its first choice; 0 plays the best move
    top   chance of simply playing the best move */
 const LEVELS = [null,
-  { far: 1, cap: 2, sharp: .5, say: 'Fights wherever the last stones are and forgets about territory' },
-  { far: .7, cap: 3, sharp: .5, say: 'Mostly fights, with a sensible move now and then' },
-  { far: .45, cap: 3, sharp: .6, say: 'About half its moves have a plan' },
-  { far: .25, cap: 4, sharp: .7, say: 'Knows the big points but drifts often' },
-  { far: .1, cap: 5, sharp: .85, say: 'Plays sensibly, with loose moves' },
-  { far: 0, cap: 5, sharp: 1.4, top: .1, say: 'Solid, with a mistake every few moves' },
-  { far: 0, cap: 5, sharp: 2, top: .35, say: 'Good shape, few big mistakes' },
-  { far: 0, cap: 5, sharp: 3, top: .7, say: 'Strong, with small slips' },
-  { far: 0, cap: 5, sharp: 0, say: 'The engine at full strength' }];
+  { far: 1, cap: 2, sharp: .5, say: 'Picks fights and forgets about territory' },
+  { far: .7, cap: 3, sharp: .5, say: 'Mostly fights, but plays a sensible move now and then' },
+  { far: .45, cap: 3, sharp: .6, say: 'Plays with a plan about half the time' },
+  { far: .25, cap: 4, sharp: .7, say: 'Knows the big points but often loses track' },
+  { far: .1, cap: 5, sharp: .85, say: 'Plays sensibly but makes loose moves' },
+  { far: 0, cap: 5, sharp: 1.4, top: .1, say: 'Solid, but makes a mistake every few moves' },
+  { far: 0, cap: 5, sharp: 2, top: .35, say: 'Makes few big mistakes' },
+  { far: 0, cap: 5, sharp: 3, top: .7, say: 'Strong, with only small slips' },
+  { far: 0, cap: 5, sharp: 0, say: 'Full strength' }];
 const komi = lv => lv < 7 ? .5 : 6.5;
 /* White's move (or either colour's, in tests). Passes once nothing is left to gain. */
 function choose(a, b, c, ko, lv, last, rnd = Math.random) {
@@ -87,11 +87,13 @@ function score(b, own, k) {
     const q = [p], t = new Set(); seen[p] = 1;
     for (let i = 0; i < q.length; i++) for (const z of NB[q[i]]) if (n[z]) t.add(n[z]); else if (!seen[z]) { seen[z] = 1; q.push(z); }
     if (t.size === 1) for (const z of q) who[z] = [...t][0];
+    /* Both sides reach here. If captured stones are lying in it, the engine's view decides each point; otherwise it is nobody's. */
+    else if (q.some(z => b[z])) for (const z of q) who[z] = b[z] ? (b[z] === B ? W : B) : Math.abs(own[z]) > .4 ? (own[z] > 0 ? B : W) : 0;
   }
   const black = who.filter(v => v === B).length, white = who.filter(v => v === W).length;
   return { dead, who: [...who], black, white, lead: black - white - k };
 }
-const AREA = p => { const x = p % 9, y = (p / 9) | 0, v = y < 3 ? 'top' : y > 5 ? 'bottom' : '', h = x < 3 ? 'left' : x > 5 ? 'right' : ''; return v && h ? `${v} ${h}` : v || h ? `${v || h} side`.replace('top side', 'top').replace('bottom side', 'bottom') : 'centre'; };
+const AREA = p => { const x = p % 9, y = (p / 9) | 0, v = y < 3 ? 'top' : y > 5 ? 'bottom' : '', h = x < 3 ? 'left' : x > 5 ? 'right' : ''; return v && h ? `${v} ${h}` : v || h ? `${v || h} side`.replace('top side', 'top').replace('bottom side', 'bottom') : 'center'; };
 /* What changed between two outcomes, best (after the better move) and got (after the move played). */
 function difference(b, best, got) {
   const lost = [], missed = []; const zone = {};

@@ -106,13 +106,13 @@ function safeMoves(b, c, ko = -1, depth = 16) {
    read  chance of reading a forced capture, for itself or against it
    aim   how strongly it goes for atari and few liberties, against playing at random nearby */
 const LEVELS = [null,
-  { see: .30, save: .10, care: .25, read: 0, aim: .1, say: 'Plays nearly at random and misses most captures' },
-  { see: .50, save: .25, care: .45, read: 0, aim: .2, say: 'Takes a loose stone about half the time' },
-  { see: .70, save: .45, care: .65, read: 0, aim: .35, say: 'Usually sees a capture, often forgets its own stones' },
-  { see: .85, save: .65, care: .80, read: 0, aim: .5, say: 'Rarely misses a capture, sometimes leaves stones in atari' },
-  { see: .95, save: .82, care: .92, read: .1, aim: .65, say: 'Looks after its stones and attacks yours' },
-  { see: 1, save: .93, care: .98, read: .3, aim: .75, say: 'Few careless mistakes, now and then sets a trap' },
-  { see: 1, save: 1, care: 1, read: .5, aim: .85, say: 'No careless mistakes; reads some ladders and nets' },
+  { see: .30, save: .10, care: .25, read: 0, aim: .1, say: 'Plays almost at random and misses most captures' },
+  { see: .50, save: .25, care: .45, read: 0, aim: .2, say: 'Spots about half of the easy captures' },
+  { see: .70, save: .45, care: .65, read: 0, aim: .35, say: 'Usually spots a capture but forgets about its own stones' },
+  { see: .85, save: .65, care: .80, read: 0, aim: .5, say: 'Rarely misses a capture but sometimes leaves stones in atari' },
+  { see: .95, save: .82, care: .92, read: .1, aim: .65, say: 'Defends its stones and attacks yours' },
+  { see: 1, save: .93, care: .98, read: .3, aim: .75, say: 'Makes few careless mistakes and sometimes sets a trap' },
+  { see: 1, save: 1, care: 1, read: .5, aim: .85, say: 'Reads some ladders and nets' },
   { see: 1, save: 1, care: 1, read: .75, aim: .95, say: 'Reads most ladders and nets' },
   { see: 1, save: 1, care: 1, read: .92, aim: 1, say: 'Misses very little' }];
 
