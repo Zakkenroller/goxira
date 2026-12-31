@@ -176,7 +176,9 @@ function draw() {
 /* The small line above a key-moment note: which move, where, and what it cost. */
 const tag = q => { film(); $('tools').hidden = $('control').hidden = true; $('tag').hidden = !q?.mv; if (q?.mv) $('tag').textContent = `Move ${q.n} · Black ${name(q.played)}${q.k === 'big' ? ` · −${plural(Math.round(q.loss), 'point')}` : ''}`; };
 const show = (b, o = {}) => { V = { b, last: -1, ring: [], mark: [], warn: false, dead: [], who: null, own: null, best: [], ...o }; draw(); };
-const say = (t, mood = 'calm') => { $('say').textContent = t; $('note').dataset.mood = mood; };
+const say = (t, mood = 'calm') => { $('say').textContent = t; $('aside').textContent = ''; $('note').dataset.mood = mood; };
+/* A remark under the prompt. The prompt itself stays, so nobody loses the question. */
+const aside = (t, mood) => { $('aside').textContent = t; if (mood) $('note').dataset.mood = mood; };
 function acts(...list) { $('acts').replaceChildren(...list.map(([t, f, main]) => { const b = document.createElement('button'); b.textContent = t; b.type = 'button'; b.className = 'gx-btn ' + (main ? 'gx-btn-primary' : 'gx-btn-secondary'); b.onclick = f; return b; })); }
 
 /* ---- Showing what a move leads to ---- */
@@ -318,12 +320,12 @@ function puzzle(q, head, onDone, stop) {
     if (busy) return;
     if (k === 'lib') {
       if (got.includes(p)) return;
-      if (q.ok.includes(p)) { got.push(p); reset(); if (got.length === q.ok.length) { busy = true; say(got.length === 1 ? "That's the only one." : `That's all ${got.length} of them.`, 'glad'); finish(); } else say(`${got.length} so far.`); }
-      else { bad++; say(b0[p] ? "There's a stone there, so it isn't a liberty." : `${name(p)} isn't directly next to the ringed stones. Diagonals don't count.`, 'oops'); }
+      if (q.ok.includes(p)) { got.push(p); reset(); if (got.length === q.ok.length) { busy = true; say(got.length === 1 ? "That's the only one." : `That's all ${got.length} of them.`, 'glad'); finish(); } else aside(`${got.length} found so far.`, 'calm'); }
+      else { bad++; aside((b0[p] ? "There's a stone there, so it isn't a liberty." : `${name(p)} isn't directly next to the ringed ${G.group(b0, q.t).s.length > 1 ? 'stones' : 'stone'}. Diagonals don't count.`) + (got.length ? ` ${got.length} found so far.` : ''), 'oops'); }
       return;
     }
-    if (k === 'fal') { if (q.ok.includes(p)) return win(p); bad++; return say(b0[p] ? "That's a stone. Tap one of the empty points inside the group." : p === q.u ? "That one's real. White can't play there and capture anything." : "That isn't an eye. Look for empty points with black stones on every side.", 'oops'); }
-    const r = G.play(b0, p, B, ko0); if (!r) { say(b0[p] ? "There's already a stone there." : "You can't play there. Your stone would have no liberties.", 'oops'); return; }
+    if (k === 'fal') { if (q.ok.includes(p)) return win(p); bad++; return aside(b0[p] ? "That's a stone. Tap one of the empty points inside the group." : p === q.u ? "That one's real. White can't play there and capture anything." : "That isn't an eye. Look for empty points with black stones on every side.", 'oops'); }
+    const r = G.play(b0, p, B, ko0); if (!r) { aside(b0[p] ? "There's already a stone there." : "You can't play there. Your stone would have no liberties.", 'oops'); return; }
     let ok = q.ok.includes(p);
     if (!ok && (k === 'lad' || k === 'net')) ok = G.defend(r.b, target, r.ko, 40, 1) < 0;
     if (!ok && k === 'esc') ok = G.group(r.b, target).l.length > 1 && G.attack(r.b, target, r.ko, 40, 2) < 0;
@@ -393,7 +395,7 @@ function atari(onDone, goal = 1) {
   }
   tap = p => {
     if (!turn) return;
-    const r = G.play(b, p, B, ko); if (!r) return say(b[p] ? "There's already a stone there." : p === ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops');
+    const r = G.play(b, p, B, ko); if (!r) return aside(b[p] ? "There's already a stone there." : p === ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops');
     seq.push({ b, ko, p }); n++; mv.push(p); b = r.b; ko = r.ko;
     got[B] += r.cap.length; if (got[B] >= goal) { show(b, { last: p }); return end(true, r.cap.length); }
     view(p); say(r.cap.length ? `You captured ${some(r.cap.length, 'stone')}. White is thinking…` : 'White is thinking…', r.cap.length ? 'glad' : 'think'); white();
@@ -446,7 +448,7 @@ async function fullGame(onDone) {
   }
   function move(p) {
     if (!turn) return;
-    if (p >= 0) { if (!G.play(st.b, p, B, st.ko)) return say(st.b[p] ? "There's already a stone there." : p === st.ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops'); }
+    if (p >= 0) { if (!G.play(st.b, p, B, st.ko)) return aside(st.b[p] ? "There's already a stone there." : p === st.ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops'); }
     coach ? check(p) : commit(p);
   }
   function commit(p, remark) { mv.push(p); st = F.replay(mv); store(); board(); if (p < 0 && mv.at(-2) === -1) return count(); white(remark); }
@@ -536,10 +538,15 @@ function today() {
   q.push(...(n ? learn(n) : weakest().map(id => ({ t: 'puz', id, ph: 1 }))), { t: sessionGame(), ph: 2 });
   begin({ kind: 'day', i: 0, q });
 }
-function begin(r) { run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
+/* Opening a lesson or game adds a step to the browser's history. Back then closes it instead of leaving the site, and a reload opens it again. */
+let opens = 0;
+const opened = () => { try { return !!history.state?.work; } catch { return false; } };
+const mark = on => { try { on ? history.pushState({ work: 1 }, '') : history.replaceState(null, ''); } catch {} };
+function quit() { if (!opened()) return leave(); const n = opens; history.back(); setTimeout(() => { if (n === opens && !$('work').hidden) leave(); }, 600); }
+function begin(r) { opens++; if (!opened()) mark(true); run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
 function next() {
   const s = run.q[run.i], full = run.kind === 'day';
-  $('phase').hidden = !full; if (full) $('phase').innerHTML = PH.map((p, i) => `<span class="${s ? i <= s.ph ? 'on' : '' : 'on'}">${p}</span>`).join('');
+  $('phase').hidden = !full; if (full) $('phase').innerHTML = PH.map((p, i) => { const none = !run.q.some(x => x.ph === i) && (!s || i < s.ph); return `<span class="${none ? 'none' : !s || i <= s.ph ? 'on' : ''}"${none ? ` title="Nothing to ${p.toLowerCase()} this time"` : ''}>${p}</span>`; }).join('');
   if (!s) return done();
   const go = () => { run.i++; keepRun(); next(); }, i = s.k && idea(s.k);
   if (s.t === 'demo') {
@@ -555,7 +562,7 @@ function done() {
   if (full && !S.days.includes(day())) { S.days.push(day()); save(); }
   show(new Uint8Array(A)); tag(); $('title').textContent = full ? 'Done for today' : 'Done';
   const bits = [], again0 = run.pack; if (taught) bits.push(`You finished the “${idea(taught.k).name}” lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push(`You'll see the key moment${kept > 1 ? 's' : ''} again in tomorrow's review.`); if (set) bits.push(`You got ${set[0]} of ${set[0] + set[1]} right on the first try.${set[1] ? " You'll see the ones you missed again tomorrow." : ''}`); if (!bits.length) bits.push("That's all of them.");
-  say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ...(again ? [['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]] : set ? [['More puzzles', () => puzzles(again0)]] : [])); 
+  say(bits.join(' '), 'glad'); acts(['Home', quit, 1], ...(again ? [['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]] : set ? [['More puzzles', () => puzzles(again0)]] : [])); 
   run = null; keepRun();
 }
 function leave() { tok++; tap = null; film(); $('work').hidden = true; $('home').hidden = false; document.body.classList.remove('working'); view(); home(); scrollTo(0, 0); }
@@ -574,12 +581,12 @@ function figure(i) {
 }
 function goban(b, { ring = [], mark = [] } = {}) {
   const X = p => 34 + (p % 9) * 36, Y = p => 34 + ((p / 9) | 0) * 36; let h = '<rect x="14" y="14" width="328" height="328" fill="var(--goban-wood)" stroke="var(--goban-wood-edge)"/>';
-  for (let i = 0; i < 9; i++) { const c = 34 + i * 36; h += `<path d="M34 ${c}H322M${c} 34V322" stroke="var(--goban-grid)" stroke-width=".9" stroke-linecap="square"/><text x="${c}" y="9" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="6" y="${c + 3}" text-anchor="middle">${9 - i}</text>`; }
+  for (let i = 0; i < 9; i++) { const c = 34 + i * 36; h += `<path d="M34 ${c}H322M${c} 34V322" stroke="var(--goban-grid)" stroke-width=".9" stroke-linecap="square"/><text x="${c}" y="354" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="6" y="${c + 3}" text-anchor="middle">${9 - i}</text>`; }
   for (const p of [20, 24, 40, 56, 60]) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="2.6" fill="var(--goban-grid)"/>`;
   b.forEach((c, p) => { if (c) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="15.5" fill="var(--stone-${c === B ? 'black' : 'white'})" stroke="var(--stone-${c === B ? 'black' : 'white'}-rim)"/>`; });
   for (const p of ring) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="8.5" fill="none" stroke="${inv(b[p])}" stroke-width="2.4"/>`;
   for (const p of mark) h += `<rect x="${X(p) - 5}" y="${Y(p) - 5}" width="10" height="10" fill="var(--fig-mark)"/>`;
-  return `<svg viewBox="0 0 356 356" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
+  return `<svg viewBox="0 12 344 346" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
 }
 function stats() {
   const f = fullGames(), a = atariGames(), c = fiveGames(), w = l => l.filter(g => g.win).length, ok = S.tries.filter(t => t.ok).length;
@@ -601,7 +608,8 @@ function home() {
   $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + `${n ? 'A short lesson with a few problems' : 'A few problems on the things you find hardest'}, then ${{ game: 'a quick game of Atari Go. It takes about ten minutes.', five: 'a game of Capture Five. It takes about fifteen minutes.', full: 'a full 9×9 game with the coach. It takes about twenty-five minutes.' }[sessionGame()]}`;
   $('stages').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), num = L.filter(i => S.ideas[i.k]).length;
     return `<section><div class="gx-stage-header"><h2 class="gx-h2">Stage ${s + 1}: ${title}</h2><span class="gx-kicker gx-num">${num} / ${L.length} finished</span></div><div class="gx-stage-grid">${L.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Finished', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('')}</div></section>`; }).join('');
-  $('topics').innerHTML = IDEAS.map(i => { const t = topic(i.k), weak = t.n > 3 && t.rate < .6; return `<button type="button" class="topic" data-k="${i.k}"><span class="gx-lesson-title">${i.name}</span><span class="topic-note">${weak ? 'Needs work' : ''}</span><span class="gx-num topic-num">${t.solved} / ${t.all}</span></button>`; }).join('');
+  const row = i => { const t = topic(i.k), weak = t.n > 3 && t.rate < .6; return `<button type="button" class="topic" data-k="${i.k}"><span class="gx-lesson-title">${i.name}</span><span class="topic-note">${weak ? 'Needs work' : ''}</span><span class="gx-num topic-num">${t.solved} / ${t.all}</span></button>`; };
+  $('topics').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), sum = f => L.reduce((n, i) => n + topic(i.k)[f], 0); return `<section><div class="gx-stage-header"><h2 class="gx-h2">${title}</h2><span class="gx-kicker gx-num">${sum('solved')} / ${sum('all')} solved</span></div><div class="topics">${L.map(row).join('')}</div></section>`; }).join('');
   const five = fiveLevel(), fv = fiveGames(); $('cvsay').textContent = `Level ${five} of 9. ${G.LEVELS[five].say}.`; $('cv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < five ? 'on' : ''}"></i>`).join('');
   $('lvsay').textContent = `Level ${l} of 9. ${G.LEVELS[l].say}.`; $('lv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
   $('lvnote').textContent = 'The first player to capture anything wins. A game takes a few minutes.';
@@ -618,9 +626,12 @@ async function start() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) S = merge(fresh(), o); } catch {}
   try { run = JSON.parse(localStorage.getItem(KEY + '-run')); if (!run?.q) run = null; } catch {}
   view(); home(); $('today').disabled = true;
-  addEventListener('hashchange', () => { if (!$('work').hidden) leave(); else view(); scrollTo(0, 0); });
-  for (const l of document.querySelectorAll('[data-view]')) l.addEventListener('click', () => { if (!$('work').hidden) leave(); });
-  try { PROB = await (await fetch('problems.json')).json(); } catch { $('notice').hidden = false; $('notice').textContent = "The problems didn't load. Check your connection and reload the page."; return; }
+  addEventListener('popstate', () => { const open = !$('work').hidden; if (!opened()) { if (open) leave(); } else if (!open) run && PROB.length ? begin(run) : mark(false); });
+  addEventListener('hashchange', () => { view(); if (opened()) return; if (!$('work').hidden) leave(); scrollTo(0, 0); });
+  for (const l of document.querySelectorAll('[data-view]')) l.addEventListener('click', () => { if (!$('work').hidden) { leave(); mark(false); } });
+  $('skip').onclick = e => { e.preventDefault(); ($('work').hidden ? $('home') : $('board')).focus(); };
+  if (opened() && run) $('home').hidden = true;
+  try { PROB = await (await fetch('problems.json')).json(); } catch { $('home').hidden = $('notice').hidden = false; $('notice').textContent = "The problems didn't load. Check your connection and reload the page."; return; }
   byId = Object.fromEntries(PROB.map(q => [q.id, q])); $('today').disabled = false; home();
   $('today').onclick = () => run ? begin(run) : today();
   $('mixed').onclick = () => replaceRun(() => puzzles());
@@ -630,7 +641,7 @@ async function start() {
   $('playfull').onclick = () => run?.g?.f ? begin(run) : replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'full', ph: 2 }] }));
   $('revnow').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: due().slice(0, 10).map(id => ({ t: 'puz', id, ph: 0 })) }));
   $('stages').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) replaceRun(() => begin({ kind: 'extra', i: 0, q: S.ideas[k] ? unseen(k, 5).map(id => ({ t: 'puz', id, ph: 1 })) : learn(idea(k)) })); };
-  $('quit').onclick = leave;
+  $('quit').onclick = quit;
   const B0 = $('board'), pt = e => { const r = B0.getBoundingClientRect(), f = v => Math.round((v * 100 - 8) / 10.5), x = f((e.clientX - r.left) / r.width), y = f((e.clientY - r.top) / r.height * 1.02); return x >= 0 && y >= 0 && x < 9 && y < 9 ? y * 9 + x : -1; };
   let down = false; const g = p => { if (p !== ghost) { ghost = p; draw(); } };
   B0.onpointerdown = e => { if (!tap) return; down = true; showCur = false; try { B0.setPointerCapture(e.pointerId); } catch {} g(pt(e)); };
@@ -640,12 +651,13 @@ async function start() {
   B0.onblur = () => { showCur = false; draw(); }; B0.onfocus = () => { if (!down && B0.matches(':focus-visible')) { showCur = true; draw(); } };
   $('fback').onclick = () => reel?.step(-1); $('fon').onclick = () => reel?.step(1); $('fplay').onclick = () => reel?.toggle();
   document.addEventListener('keydown', e => { if (!reel || $('film').hidden || e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.preventDefault(); reel.step(e.key === 'ArrowLeft' ? -1 : 1); });
-  B0.onkeydown = e => { if (reel && !$('film').hidden) return; const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); $('say').textContent = `${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`; e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
+  B0.onkeydown = e => { if (reel && !$('film').hidden) return; const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); aside(`${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`); e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
   $('bcopy').onclick = async () => { const t = JSON.stringify(S); $('code').value = t; try { await navigator.clipboard.writeText(t); $('bmsg').textContent = "Copied. Paste it somewhere safe."; } catch { $('code').select(); $('bmsg').textContent = "Couldn't copy it automatically. Your backup is in the box above."; } };
   $('brest').onclick = () => { let o = null; try { o = JSON.parse($('code').value); } catch {} if (!valid(o)) return $('bmsg').textContent = "That isn't a Goxira backup."; S = merge(S, o); save(); home(); $('bmsg').textContent = 'Restored.'; };
   const wipeTwice = twice(); $('wipe').onclick = () => { if (!wipeTwice(() => { $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; })) return; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
+  if (opened()) run ? begin(run) : mark(false);
   window.claude?.hot?.snapshot?.(() => ({ open: !$('work').hidden }));
-  const reopen = d => { if (d?.open && run) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
+  const reopen = d => { if (d?.open && run && $('work').hidden) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
   connect();
 }
 start();
