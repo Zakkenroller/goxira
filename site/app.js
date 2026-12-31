@@ -174,28 +174,63 @@ function draw() {
   $('board').innerHTML = h;
 }
 /* The small line above a key-moment note: which move, where, and what it cost. */
-const tag = q => { $('tools').hidden = $('control').hidden = true; $('tag').hidden = !q?.mv; if (q?.mv) $('tag').textContent = `Move ${q.n} · Black ${name(q.played)}${q.k === 'big' ? ` · −${plural(Math.round(q.loss), 'point')}` : ''}`; };
+const tag = q => { film(); $('tools').hidden = $('control').hidden = true; $('tag').hidden = !q?.mv; if (q?.mv) $('tag').textContent = `Move ${q.n} · Black ${name(q.played)}${q.k === 'big' ? ` · −${plural(Math.round(q.loss), 'point')}` : ''}`; };
 const show = (b, o = {}) => { V = { b, last: -1, ring: [], mark: [], warn: false, dead: [], who: null, own: null, best: [], ...o }; draw(); };
-const say = (t, mood = 'calm') => { $('say').textContent = t; $('note').dataset.mood = mood; };
+const say = (t, mood = 'calm') => { $('say').textContent = t; $('aside').textContent = ''; $('note').dataset.mood = mood; };
+/* A remark under the prompt. The prompt itself stays, so nobody loses the question. */
+const aside = (t, mood) => { $('aside').textContent = t; if (mood) $('note').dataset.mood = mood; };
 function acts(...list) { $('acts').replaceChildren(...list.map(([t, f, main]) => { const b = document.createElement('button'); b.textContent = t; b.type = 'button'; b.className = 'gx-btn ' + (main ? 'gx-btn-primary' : 'gx-btn-secondary'); b.onclick = f; return b; })); }
 
 /* ---- Showing what a move leads to ---- */
 let tok = 0;
-async function step(b, p, c, ko, o) { const r = G.play(b, p, c, ko); show(r.b, { last: p, ...o }); return r; }
-/* The owner of t runs and the other side keeps catching, until the stones come off. */
-async function chase(b, t, ko, my, by = B) {
-  for (let i = 0; i < 40; i++) {
-    let best = -1, top = 1;
-    for (const p of G.group(b, t).l) { const r = G.play(b, p, G.other(by), ko); if (r) { const n = G.group(r.b, t).l.length; if (n > top) { top = n; best = p; } } }
-    if (best >= 0) { await sleep(330); if (my !== tok) return; const r = await step(b, best, G.other(by), ko, { ring: [t] }); b = r.b; ko = r.ko; }
-    const p = G.attack(b, t, ko, 40, 1); if (p < 0) return b;
-    await sleep(330); if (my !== tok) return;
-    const r = await step(b, p, by, ko, { ring: [t] }); b = r.b; ko = r.ko; if (!b[t]) return b;
-  }
-  return b;
+/* ---- Replays ----
+   Everything the app plays out goes through film(), so it can be watched slowly, paused, or stepped back and forth.
+   A frame is { b, t, ...}: the board, the comment that goes with it, and anything show() takes. mood colours the note, acts swaps
+   the buttons once that frame has been seen, ms overrides how long it stays, early hides the key-moment label. film() with nothing puts the controls away. */
+const ICON = { back: '<path d="m15 18-6-6 6-6"/>', on: '<path d="m9 18 6-6-6-6"/>', pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>', play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>', again: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>' };
+let reel = null;
+function film(frames, start = 1, buttons) {
+  clearTimeout(reel?.timer); reel = null; $('film').hidden = true; if (!frames) return;
+  const my = tok, R = reel = { timer: 0, playing: false }, last = frames.length - 1, calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let at = -1, top = -1;
+  const icon = (id, name, label) => { $(id).innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`; $(id).setAttribute('aria-label', label); };
+  const mine = () => reel === R && my === tok;
+  const wait = f => f.ms || Math.min(5500, Math.max(2300, 1200 + f.t.length * 50));
+  const queue = () => { clearTimeout(R.timer); if (R.playing && at < last) R.timer = setTimeout(() => { if (mine()) go(at + 1); }, wait(frames[at])); else R.playing = false; const end = at === last; icon('fplay', R.playing ? 'pause' : end ? 'again' : 'play', R.playing ? 'Pause' : end ? 'Play again' : 'Play'); };
+  const go = i => {
+    at = Math.max(0, Math.min(last, i)); const { b, t, mood, acts: list, ms, early, ...o } = frames[at]; show(b, o); say(t, mood); if (early !== undefined) $('tag').hidden = early;
+    for (; top < at; top++) if (frames[top + 1].acts) acts(...frames[top + 1].acts);
+    $('fcount').textContent = `${at + 1} / ${last + 1}`; $('fback').disabled = !at; $('fon').disabled = at === last; queue();
+  };
+  R.step = d => { if (!mine()) return; R.playing = false; go(at + d); };
+  R.seek = (i, play) => { if (!mine()) return; R.playing = !!play && !calm; go(i); };
+  R.toggle = () => { if (!mine()) return; if (R.playing) { R.playing = false; queue(); } else { R.playing = true; at === last ? go(0) : queue(); } };
+  $('film').hidden = last < 1; icon('fback', 'back', 'Back one move'); icon('fon', 'on', 'Forward one move');
+  if (buttons) acts(...buttons); top = Math.min(start, last) - 1; R.playing = !calm && start < last; go(start);
 }
+/* One move as a frame: who plays where, what comes off (crossed out), and an optional second sentence. */
+function shot(b, ko, p, c, more = '', o = {}, said) {
+  const r = G.play(b, p, c, ko); if (!r) return null; const { ring = [], ...rest } = o, n = r.cap.length;
+  return { b: r.b, ko: r.ko, cap: r.cap, frame: { b: r.b, last: p, dead: r.cap, ring: ring.filter(q => r.b[q]), t: `${said || `${c === B ? 'You play' : 'White plays'} ${name(p)}`}${n ? ` and ${c === B ? 'capture' : 'captures'} ${some(n, 'stone')}` : ''}.${more ? ' ' + more : ''}`, ...rest } };
+}
+/* A line of moves, colours taking turns. Stops at a pass or an illegal move. */
+function line(b, ko, moves, c, o = {}) {
+  const out = []; for (const p of moves) { const s = p >= 0 && shot(b, ko, p, c, '', o); if (!s) break; out.push(s.frame); b = s.b; ko = s.ko; c = G.other(c); } return out;
+}
+const pts = pv => pv.map(s => /^pass$/i.test(s) ? -1 : (9 - +s.slice(1)) * 9 + 'ABCDEFGHJ'.indexOf(s[0]));
+/* The owner of t runs and the other side keeps catching, until the stones come off. */
+function chase(b, t, ko, by = B) {
+  const out = [];
+  for (let i = 0; i < 40; i++) {
+    let best = -1, top = 1; const ring = G.group(b, t).s;
+    for (const p of G.group(b, t).l) { const r = G.play(b, p, G.other(by), ko); if (r) { const n = G.group(r.b, t).l.length; if (n > top) { top = n; best = p; } } }
+    if (best >= 0) { const s = shot(b, ko, best, G.other(by), '', { ring }); out.push(s.frame); b = s.b; ko = s.ko; }
+    const p = G.attack(b, t, ko, 40, 1); if (p < 0) break;
+    const s = shot(b, ko, p, by, '', { ring: G.group(b, t).s }); if (s.b[t] && G.group(s.b, t).l.length === 1) s.frame.t = s.frame.t.replace(/\.$/, ', which is atari.'); if (best < 0) s.frame.t = by === B ? `White can't get out, so you${s.frame.t.slice(3)}` : `You can't get out, so ${s.frame.t}`; out.push(s.frame); b = s.b; ko = s.ko; if (!b[t]) break;
+  }
+  return out;
+}
+const also = (frames, t) => { if (frames.length) frames.at(-1).t += ' ' + t; return frames; };
 
-/* ---- One problem on the board. Resolves true if solved at the first try. ---- */
 const rings = (b, k, t, u) => ['ter', 'cnt', 'ctl', 'end'].includes(k) ? [] : k === 'ded' ? G.group(b, t).s : k === 'con' || k === 'cut' ? [...G.group(b, t).s, ...G.group(b, u).s] : k === 'lib' || k === 'esc' ? G.group(b, t).s : t >= 0 && !['eye', 'kil', 'fal'].includes(k) ? [t] : [];
 /* White's best answer to a wrong double atari: [point, what it does]. */
 function undouble(b, ko, key) {
@@ -227,50 +262,45 @@ function puzzle(q, head, onDone, stop) {
   const own = k === 'missed' || k === 'danger' || k === 'big', target = q.t >= 0 ? q.t : -1, ring = target >= 0 ? rings(b0, k, target, q.u) : q.ring || [];
   $('title').textContent = head; tag(q);
   const ask = own ? (k === 'big' ? `You played ${name(q.played)}, marked with a cross. ${q.sort === 'lost' ? 'Find a move that saves the ringed stones.' : q.sort === 'missed' ? 'Find a move that attacks the ringed stones.' : `Find a bigger move. ${q.where ? `Try the ${q.where}.` : 'It could be anywhere on the board.'}`}` : k === 'missed' ? 'The ringed white stones are in atari. Capture them.' : `You played ${name(q.played)}, marked with a cross. Find a move that keeps ${q.ring.length ? 'the ringed stones' : 'your stones'} safe.`) : q.say || idea(k).ask;
-  const reset = () => { busy = false; show(b0, { ring, mark: got, dead: own ? [q.played] : [] }); };
-  const finish = () => { tap = null; acts([stop ? 'Next key moment' : 'Next', () => { if (my === tok) onDone(!bad); }, 1], ...(stop ? [['Stop here', () => { if (my === tok) stop(); }]] : [])); };
-  const reveal = async () => { bad++; busy = true; acts(); if (k === 'lib') { got = q.ok.slice(); reset(); say(`${q.ok.length === 1 ? 'There was one liberty' : `There were ${q.ok.length} liberties`}.`, 'calm'); return finish(); } await win(q.ok[0], true); };
+  const reset = () => { film(); busy = false; show(b0, { ring, mark: got, dead: own ? [q.played] : [] }); };
+  const ends = () => [[stop ? 'Next key moment' : 'Next', () => { if (my === tok) onDone(!bad); }, 1], ...(stop ? [['Stop here', () => { if (my === tok) stop(); }]] : [])];
+  const finish = () => { tap = null; acts(...ends()); }, first = { b: b0, ring, t: 'The position before this move.' };
+  const reveal = () => { bad++; busy = true; film(); acts(); if (k === 'lib') { got = q.ok.slice(); reset(); say(`${q.ok.length === 1 ? 'There was one liberty' : `There were ${q.ok.length} liberties`}.`, 'calm'); return finish(); } win(q.ok[0], true); };
   const hint = () => acts(['Show me', reveal]);
-  async function win(p, shown) {
-    busy = true; tap = null; acts();
+  function win(p, shown) {
+    busy = true; tap = null; const yes = shown ? `The answer is ${name(p)}. ` : 'Yes. ', play = f => film([first, ...f.map(x => ({ mood: 'glad', ...x }))], 1, ends());
     if (k === 'fal') {
-      show(b0, { mark: [p] }); say(`${shown ? `It's ${name(p)}. ` : 'Yes. '}Watch what White can do there.`, 'glad'); await sleep(1100); if (my !== tok) return;
-      const z = await step(b0, p, W, -1, {}); say(`${shown ? `It's ${name(p)}. ` : 'Yes. '}White can play there and capture ${some(z.cap.length, 'stone')}, so Black only has one real eye.`, 'glad'); return finish();
+      const s = shot(b0, -1, p, W, 'That leaves Black with one real eye.'); return play([{ b: b0, mark: [p], t: `${shown ? `It's ${name(p)}. ` : 'Yes. '}Watch what White can do there.` }, s.frame]);
     }
-    let r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: k === 'con' || k === 'cut' ? rings(r.b, k, target, q.u) : r.b[target] && k !== 'eye' && k !== 'kil' ? [target] : [] }); const yes = shown ? `The answer is ${name(p)}. ` : 'Yes. ';
-    if (k === 'con') say(yes + "White can't cut these stones apart now.", 'glad');
-    else if (k === 'cut') say(yes + "White can't connect these stones now.", 'glad');
-    else if (k === 'eye' || k === 'kil') {
+    const r = G.play(b0, p, B, ko0), me = t => ({ b: r.b, last: p, dead: r.cap, ring: k === 'con' || k === 'cut' ? rings(r.b, k, target, q.u) : r.b[target] && k !== 'eye' && k !== 'kil' ? [target] : [], t: yes + t });
+    if (k === 'con') return play([me("White can't cut these stones apart now.")]);
+    if (k === 'cut') return play([me("White can't connect these stones now.")]);
+    if (k === 'eye' || k === 'kil') {
       /* let White try the moves that still need an answer */
-      const safe = k === 'eye' ? 'lives' : 'dies', open = k === 'eye' ? 'dies' : 'lives', room = G.inside(b0, target); let z = r, n = 0;
-      say(yes + (k === 'eye' ? 'Watch White try to stop you.' : 'Watch White try to live.'), 'glad');
-      while (n < 3 && z.b[target]) {
+      const safe = k === 'eye' ? 'lives' : 'dies', open = k === 'eye' ? 'dies' : 'lives', room = G.inside(b0, target), out = []; let z = r;
+      while (out.length < 6 && z.b[target]) {
         const w = room.find(m => { const y = !z.b[m] && G.play(z.b, m, W, z.ko); return y && y.b[target] && G.fate(y.b, target, W, -1, room) === open; }); if (w === undefined) break;
-        await sleep(750); if (my !== tok) return; const y = await step(z.b, w, W, z.ko, {}), a = G.decide(y.b, target, B, safe, y.ko, room); if (a < 0) break;
-        await sleep(750); if (my !== tok) return; z = await step(y.b, a, B, y.ko, {}); n++;
+        const y = shot(z.b, z.ko, w, W), ans = G.decide(y.b, target, B, safe, y.ko, room); if (ans < 0) break;
+        const s = shot(y.b, y.ko, ans, B); out.push(y.frame, s.frame); z = s;
       }
-      if (!n) { await sleep(600); if (my !== tok) return; }
-      say(yes + (k === 'kil' ? "White can't make two eyes, so the group is dead." : G.settled(z.b, target) ? "You have two eyes. White can't capture this group." : "White can't stop you from making two eyes."), 'glad');
+      const sum = k === 'kil' ? "White can't make two eyes, so the group is dead." : G.settled(z.b, target) ? "You have two eyes. White can't capture this group." : "White can't stop you from making two eyes.";
+      return play(out.length ? [me(k === 'eye' ? 'Watch White try to stop you.' : 'Watch White try to live.'), ...also(out, sum)] : [me(sum)]);
     }
-    else if (r.cap.length && k !== 'big') say(yes + (k === 'esc' ? 'You captured the attacker, so your stones are safe.' : `That captures ${plural(r.cap.length, 'stone')}.`), 'glad');
-    else if (k === 'esc') say(yes + `Your stones have ${libs(G.group(r.b, target).l.length)} now, and White can't catch them.`, 'glad');
-    else if (k === 'big') say(yes + `That's about ${plural(Math.round(q.loss), 'point')} better than ${name(q.played)}.`, 'glad');
-    else if (k === 'danger') say(yes + "White can't capture anything by force now.", 'glad');
-    else if (k === 'dbl') {
-      say(yes + 'Both groups are in atari.', 'glad'); await sleep(750); if (my !== tok) return;
+    if (r.cap.length && k !== 'big') return play([me(k === 'esc' ? 'You captured the attacker, so your stones are safe.' : `That captures ${plural(r.cap.length, 'stone')}.`)]);
+    if (k === 'esc') return play([me(`Your stones have ${libs(G.group(r.b, target).l.length)} now, and White can't catch them.`)]);
+    if (k === 'big') return play([me(`That's about ${plural(Math.round(q.loss), 'point')} better than ${name(q.played)}.`)]);
+    if (k === 'danger') return play([me("White can't capture anything by force now.")]);
+    if (k === 'dbl') {
       const h = G.groups(r.b, W).filter(g => g.l.length === 1); let z = null, m = -1;
       for (const g of h) { const c = G.play(r.b, g.l[0], W, r.ko); if (c && (!z || G.group(c.b, g.l[0]).l.length > G.group(z.b, m).l.length)) { z = c; m = g.l[0]; } }
-      if (z) { show(z.b, { last: m }); await sleep(750); if (my !== tok) return; } else z = r;
-      const e = G.groups(z.b, W).find(g => g.l.length === 1 && G.play(z.b, g.l[0], B, z.ko));
-      if (e) { show(G.play(z.b, e.l[0], B, z.ko).b, { last: e.l[0] }); say(yes + 'White saved one group, so you captured the other.', 'glad'); }
-    } else {
-      say(yes + (k === 'lad' ? "Here's how the ladder plays out." : "Here's what happens if White runs."), 'glad'); await chase(r.b, target, r.ko, my); if (my !== tok) return;
-      say(yes + (k === 'lad' ? 'White kept running into atari until it reached the edge.' : 'White had no way out.'), 'glad');
+      const at = z || r, e = G.groups(at.b, W).find(g => g.l.length === 1 && G.play(at.b, g.l[0], B, at.ko)), out = [me('Both groups are in atari.')];
+      if (z) out.push(shot(r.b, r.ko, m, W, e ? 'That saves one group.' : '').frame); if (e) out.push(shot(at.b, at.ko, e.l[0], B, 'White could only save one.').frame);
+      return play(out);
     }
-    finish();
+    play([me(k === 'lad' ? "Here's how the ladder plays out." : "Here's what happens if White runs."), ...also(chase(r.b, target, r.ko), k === 'lad' ? 'White kept running into atari until it reached the edge.' : 'White had no way out.')]);
   }
-  async function miss(p, c, reply = -1) {
-    bad++; busy = true; acts(); const r = G.play(b0, p, B, ko0); show(r.b, { last: p, ring: target >= 0 && r.b[target] ? rings(r.b, k, target, q.u) : [] });
+  function miss(p, c, reply = -1) {
+    bad++; busy = true; const r = G.play(b0, p, B, ko0), ring = target >= 0 && r.b[target] ? rings(r.b, k, target, q.u) : [];
     let t = '', w = -1;
     if (k === 'cap' || k === 'missed') { const x = G.rescue(r.b, k === 'cap' ? target : q.ring[0], r.ko); w = x ? x.p : -1; t = `That doesn't capture anything. ${x ? `White plays ${name(w)} and gets ${x.safe ? 'away' : 'out of atari'}.` : 'Look for a white group with one liberty left.'}`; }
     else if (k === 'con') { w = G.severs(r.b, target, q.u, r.ko, 7); if (w === A) w = -1; t = w < 0 ? 'White can still keep these stones apart.' : `White plays ${name(w)} and cuts you apart.`; }
@@ -282,20 +312,20 @@ function puzzle(q, head, onDone, stop) {
     else if (k === 'esc') { w = G.attack(r.b, target, r.ko, 40, 2); t = G.group(r.b, target).l.length === 1 ? `Your stones are still in atari, so White captures them at ${name(w)}.` : `White plays ${name(w)} and can still catch them.`; }
     else if (k === 'danger') { const d = G.doomed(r.b, B, r.ko, 16)[0]; if (d) { w = G.attack(r.b, d.s[0], r.ko, 16, 0); t = `White plays ${name(w)}, and you can't save ${d.s.length === 1 ? 'that stone' : 'those stones'}.`; } else t = "That isn't it."; }
     else { w = G.defend(r.b, target, r.ko, 40, 1); t = w > 0 ? `White plays ${name(w)} and gets away.` : 'White can still get away.'; }
-    say(t, 'oops'); await sleep(700); if (my !== tok) return;
-    if (w >= 0) { const z = G.play(r.b, w, W, r.ko); if (z) show(z.b, { last: w }); }
-    acts(['Try again', () => { reset(); say(ask); hint(); }, 1], ['Show me', reveal]);
+    const z = w >= 0 && G.play(r.b, w, W, r.ko), me = { b: r.b, last: p, dead: r.cap, ring, mood: 'oops' };
+    const split = t.match(/^(That doesn't [^.]*\.) (White .*)$/), pre = split ? ' ' + split[1] : ''; if (z && split) t = split[2];
+    film([first, ...(z ? [{ ...me, t: `You played ${name(p)}.${pre}` }, { b: z.b, last: w, dead: z.cap, ring: ring.filter(s => z.b[s]), t, mood: 'oops' }] : [{ ...me, t }])], 1, [['Try again', () => { reset(); say(ask); hint(); }, 1], ['Show me', reveal]]);
   }
   tap = p => {
     if (busy) return;
     if (k === 'lib') {
       if (got.includes(p)) return;
-      if (q.ok.includes(p)) { got.push(p); reset(); if (got.length === q.ok.length) { busy = true; say(got.length === 1 ? "That's the only one." : `That's all ${got.length} of them.`, 'glad'); finish(); } else say(`${got.length} so far.`); }
-      else { bad++; say(b0[p] ? "There's a stone there, so it isn't a liberty." : `${name(p)} isn't directly next to the ringed stones. Diagonals don't count.`, 'oops'); }
+      if (q.ok.includes(p)) { got.push(p); reset(); if (got.length === q.ok.length) { busy = true; say(got.length === 1 ? "That's the only one." : `That's all ${got.length} of them.`, 'glad'); finish(); } else aside(`${got.length} found so far.`, 'calm'); }
+      else { bad++; aside((b0[p] ? "There's a stone there, so it isn't a liberty." : `${name(p)} isn't directly next to the ringed ${G.group(b0, q.t).s.length > 1 ? 'stones' : 'stone'}. Diagonals don't count.`) + (got.length ? ` ${got.length} found so far.` : ''), 'oops'); }
       return;
     }
-    if (k === 'fal') { if (q.ok.includes(p)) return win(p); bad++; return say(b0[p] ? "That's a stone. Tap one of the empty points inside the group." : p === q.u ? "That one's real. White can't play there and capture anything." : "That isn't an eye. Look for empty points with black stones on every side.", 'oops'); }
-    const r = G.play(b0, p, B, ko0); if (!r) { say(b0[p] ? "There's already a stone there." : "You can't play there. Your stone would have no liberties.", 'oops'); return; }
+    if (k === 'fal') { if (q.ok.includes(p)) return win(p); bad++; return aside(b0[p] ? "That's a stone. Tap one of the empty points inside the group." : p === q.u ? "That one's real. White can't play there and capture anything." : "That isn't an eye. Look for empty points with black stones on every side.", 'oops'); }
+    const r = G.play(b0, p, B, ko0); if (!r) { aside(b0[p] ? "There's already a stone there." : "You can't play there. Your stone would have no liberties.", 'oops'); return; }
     let ok = q.ok.includes(p);
     if (!ok && (k === 'lad' || k === 'net')) ok = G.defend(r.b, target, r.ko, 40, 1) < 0;
     if (!ok && k === 'esc') ok = G.group(r.b, target).l.length > 1 && G.attack(r.b, target, r.ko, 40, 2) < 0;
@@ -309,31 +339,25 @@ function puzzle(q, head, onDone, stop) {
 }
 
 /* A key moment starts by replaying the person's own game up to the move in question. */
-async function recap(q, head, onDone, stop) {
-  const my = ++tok; tap = null; $('title').textContent = head; tag(q);
-  const b = Uint8Array.from(q.b, Number), p = q.played, r = G.play(b, p, B, q.ko), go = () => puzzle(q, head, onDone, stop);
-  const mine = async () => {
-    tok = my; let ended = false;
-    show(r.b, { last: p, ring: q.k === 'danger' ? [] : q.ring });
-    if (q.k === 'big') { say(`You played ${name(p)}. The engine thinks it cost you about ${plural(Math.round(q.loss), 'point')}${q.where ? `, mostly around the ${q.where}` : ''}.`, 'think'); return acts(['Show me why', async () => {
-      if (ended) return; ended = true; acts(); let b2 = r.b, k2 = r.ko;
-      for (const [i, m] of q.pv.entries()) { await sleep(620); if (my !== tok) return; if (m < 0) break; const z = G.play(b2, m, i % 2 ? B : W, k2); if (!z) break; b2 = z.b; k2 = z.ko; show(b2, { last: m, ring: q.ring }); }
-      say(q.sort === 'lost' ? 'The engine expects you to lose the ringed stones after this. A better move would have saved them.' : q.sort === 'missed' ? 'You could have captured the ringed white stones. The engine expects them to live now.' : 'This is what the engine expects next. White gets to the bigger points first.', 'oops');
-      acts(['Try a better move', go, 1]);
-    }, 1]); }
-    if (q.k === 'missed') { say(`You played ${name(p)}, but the ringed white stones were in atari. You could have captured them.`, 'think'); return acts(['Go back and capture', go, 1]); }
-    say(`You played ${name(p)}. That let White capture some of your stones.`, 'think');
-    acts(['Show me why', async () => {
-      if (ended) return; ended = true; acts(); say(`White can play ${name(q.w)}.`, 'oops'); await sleep(600); if (my !== tok) return;
-      const z = await step(r.b, q.w, W, r.ko, { ring: r.b[q.at] ? [q.at] : [] }); if (z.b[q.at]) await chase(z.b, q.at, z.ko, my, W); if (my !== tok) return;
-      say("White captures your stones whatever you do. (White may have missed this in your game.)", 'oops'); acts(['Try a better move', go, 1]);
-    }, 1]);
-  };
-  let skip = false; acts(['Skip the replay', () => { skip = true; tok++; mine(); }]);
-  say("Here's your game up to the key moment.", 'think');
-  let c = q.k === 'big' ? new Uint8Array(A) : opening(), ko = -1; const from = q.k === 'big' ? q.mv.length - 10 : 0; show(c); await sleep(q.k === 'big' ? 100 : 500);
-  for (const [i, m] of q.mv.entries()) { if (skip || my !== tok) return; if (m < 0) { ko = -1; continue; } const s = G.play(c, m, i % 2 ? W : B, ko); if (!s) break; c = s.b; ko = s.ko; if (i < from) continue; show(c, { last: m }); await sleep(480); }
-  if (!skip && my === tok) mine();
+function recap(q, head, onDone, stop) {
+  ++tok; tap = null; $('title').textContent = head; tag(q);
+  const p = q.played, n = q.mv.length, frames = [], big = q.k === 'big', fix = () => puzzle(q, head, onDone, stop);
+  /* the game so far; the replay starts ten moves back, but Back goes all the way to the first move */
+  let b = big ? new Uint8Array(A) : opening(), ko = -1; frames.push({ b, t: 'The start of your game.', ms: 1500, early: true });
+  for (const [i, m] of q.mv.entries()) { if (m < 0) { ko = -1; frames.push({ b, t: `Move ${i + 1}. ${i % 2 ? 'White' : 'You'} passed.`, ms: 1500, early: true }); continue; } const s = shot(b, ko, m, i % 2 ? W : B, '', {}, `Move ${i + 1}. ${i % 2 ? 'White' : 'You'} played ${name(m)}`); if (!s) break; s.frame.t = s.frame.t.replace(/ and captures? /, ' and captured '); frames.push({ ...s.frame, ms: 1500, early: true }); b = s.b; ko = s.ko; }
+  const b0 = Uint8Array.from(q.b, Number), r = G.play(b0, p, B, q.ko), key = frames.length, from = Math.max(0, key - 11), view = { b: r.b, last: p, dead: r.cap, mood: 'think', early: false };
+  let why = [];
+  if (big) {
+    frames.push({ ...view, ring: q.ring, t: `You played ${name(p)}. The engine thinks it cost you about ${plural(Math.round(q.loss), 'point')}${q.where ? `, mostly around the ${q.where}` : ''}.` });
+    why = also(line(r.b, r.ko, q.pv, W, { ring: q.ring, mood: 'oops' }), q.sort === 'lost' ? 'The engine expects you to lose the ringed stones after this. A better move would have saved them.' : q.sort === 'missed' ? 'You could have captured the ringed white stones. The engine expects them to live now.' : 'This is what the engine expects next. White gets to the bigger points first.');
+  } else if (q.k === 'missed') frames.push({ ...view, ring: q.ring, t: `You played ${name(p)}, but the ringed white stones were in atari. You could have captured them.` });
+  else {
+    frames.push({ ...view, t: `You played ${name(p)}. That let White capture some of your stones.` });
+    const s = shot(r.b, r.ko, q.w, W, '', { ring: r.b[q.at] ? G.group(r.b, q.at).s : [] }); if (s) why = also([s.frame, ...(s.b[q.at] ? chase(s.b, q.at, s.ko, W) : [])].map(f => ({ ...f, mood: 'oops' })), 'White captures your stones whatever you do. (White may have missed this in your game.)');
+  }
+  const again = [[big || q.k === 'danger' ? 'Try a better move' : 'Go back and capture', fix, 1]];
+  frames[key].acts = why.length ? [['Show me why', () => { frames[key].acts = null; film([...frames, ...why.map(f => ({ ...f, early: false }))], key + 1, again); }, 1]] : again;
+  film(frames, from, [['Skip to the key moment', () => reel?.seek(key)]]);
 }
 
 /* Puts key moments in the review pile and returns their ids. The oldest finished ones make room. */
@@ -371,7 +395,7 @@ function atari(onDone, goal = 1) {
   }
   tap = p => {
     if (!turn) return;
-    const r = G.play(b, p, B, ko); if (!r) return say(b[p] ? "There's already a stone there." : p === ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops');
+    const r = G.play(b, p, B, ko); if (!r) return aside(b[p] ? "There's already a stone there." : p === ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops');
     seq.push({ b, ko, p }); n++; mv.push(p); b = r.b; ko = r.ko;
     got[B] += r.cap.length; if (got[B] >= goal) { show(b, { last: p }); return end(true, r.cap.length); }
     view(p); say(r.cap.length ? `You captured ${some(r.cap.length, 'stone')}. White is thinking…` : 'White is thinking…', r.cap.length ? 'glad' : 'think'); white();
@@ -424,7 +448,7 @@ async function fullGame(onDone) {
   }
   function move(p) {
     if (!turn) return;
-    if (p >= 0) { if (!G.play(st.b, p, B, st.ko)) return say(st.b[p] ? "There's already a stone there." : p === st.ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops'); }
+    if (p >= 0) { if (!G.play(st.b, p, B, st.ko)) return aside(st.b[p] ? "There's already a stone there." : p === st.ko ? "You can't take back right away. That's the ko rule. Play somewhere else first." : "You can't play there. Your stone would have no liberties.", 'oops'); }
     coach ? check(p) : commit(p);
   }
   function commit(p, remark) { mv.push(p); st = F.replay(mv); store(); board(); if (p < 0 && mv.at(-2) === -1) return count(); white(remark); }
@@ -440,12 +464,12 @@ async function fullGame(onDone) {
     if (c < (p < 0 ? 2.5 : wall) || x.moves[0].p < 0 || x.moves[0].p === p) return commit(p, C.praise(before.b, before.ko, p, x, c));
     const w = C.blame(before.b, before.ko, p, x, y, n); if (w.triangle && !shape++) w.text += ' It also makes an empty triangle. Those three stones would have more liberties in a line.'; const warn = () => {
       show(after.b, { last: p, own: map ? seen : null, ring: w.ring.filter(q => after.b[q]) }); say(`${w.text} ${p < 0 ? `Passing now costs about ${plural(Math.round(c), 'point')}.` : `The move costs about ${plural(Math.round(c), 'point')}.`}`, 'oops');
-      acts(['Take it back', () => { if (!live()) return; backs++; ev.length = n + 1; board(); mine(p < 0 ? 'OK, it\'s still your turn.' : `OK, it's your turn again. Look ${C.place(x.moves[0].p)}.`); }, 1], ...(p < 0 ? [] : [['Show me why', why]]), [passed ? 'Pass and count' : p < 0 ? 'Pass anyway' : 'Keep it', () => { if (live()) commit(p); }]);
+      acts(...choices(true));
     };
-    const why = async () => {
-      acts(); let b = after.b, ko = after.ko; const pt = s => /^pass$/i.test(s) ? -1 : (9 - +s.slice(1)) * 9 + 'ABCDEFGHJ'.indexOf(s[0]); say('This is what the engine expects next.', 'oops');
-      for (const [i, s] of (y.moves[0]?.pv || []).slice(0, 5).entries()) { const m = pt(s); await sleep(700); if (!live()) return; if (m < 0) break; const z = G.play(b, m, i % 2 ? B : W, ko); if (!z) break; b = z.b; ko = z.ko; show(b, { last: m, ring: w.ring.filter(q => b[q]) }); }
-      await sleep(1200); if (live()) warn();
+    const choices = more => [['Take it back', () => { if (!live()) return; film(); backs++; ev.length = n + 1; board(); mine(p < 0 ? 'OK, it\'s still your turn.' : `OK, it's your turn again. Look ${C.place(x.moves[0].p)}.`); }, 1], ...(p < 0 || !more ? [] : [['Show me why', why]]), [passed ? 'Pass and count' : p < 0 ? 'Pass anyway' : 'Keep it', () => { if (live()) { film(); commit(p); } }]];
+    const why = () => {
+      const ring = w.ring.filter(q => after.b[q]), rest = also(line(after.b, after.ko, pts((y.moves[0]?.pv || []).slice(0, 5)), W, { ring, mood: 'oops' }), 'This is how the engine expects it to go.');
+      film([{ b: before.b, last: mv.at(-1) ?? -1, t: 'The position before your move.' }, { b: after.b, last: p, ring, own: map ? seen : null, t: `You played ${name(p)}. ${w.text}`, mood: 'oops' }, ...rest], 2, choices(false));
     };
     warn();
   }
@@ -514,10 +538,15 @@ function today() {
   q.push(...(n ? learn(n) : weakest().map(id => ({ t: 'puz', id, ph: 1 }))), { t: sessionGame(), ph: 2 });
   begin({ kind: 'day', i: 0, q });
 }
-function begin(r) { run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
+/* Opening a lesson or game adds a step to the browser's history. Back then closes it instead of leaving the site, and a reload opens it again. */
+let opens = 0;
+const opened = () => { try { return !!history.state?.work; } catch { return false; } };
+const mark = on => { try { on ? history.pushState({ work: 1 }, '') : history.replaceState(null, ''); } catch {} };
+function quit() { if (!opened()) return leave(); const n = opens; history.back(); setTimeout(() => { if (n === opens && !$('work').hidden) leave(); }, 600); }
+function begin(r) { opens++; if (!opened()) mark(true); run = r; keepRun(); $('home').hidden = true; $('work').hidden = false; document.body.classList.add('working'); scrollTo(0, 0); next(); }
 function next() {
   const s = run.q[run.i], full = run.kind === 'day';
-  $('phase').hidden = !full; if (full) $('phase').innerHTML = PH.map((p, i) => `<span class="${s ? i <= s.ph ? 'on' : '' : 'on'}">${p}</span>`).join('');
+  $('phase').hidden = !full; if (full) $('phase').innerHTML = PH.map((p, i) => { const none = !run.q.some(x => x.ph === i) && (!s || i < s.ph); return `<span class="${none ? 'none' : !s || i <= s.ph ? 'on' : ''}"${none ? ` title="Nothing to ${p.toLowerCase()} this time"` : ''}>${p}</span>`; }).join('');
   if (!s) return done();
   const go = () => { run.i++; keepRun(); next(); }, i = s.k && idea(s.k);
   if (s.t === 'demo') {
@@ -533,10 +562,10 @@ function done() {
   if (full && !S.days.includes(day())) { S.days.push(day()); save(); }
   show(new Uint8Array(A)); tag(); $('title').textContent = full ? 'Done for today' : 'Done';
   const bits = [], again0 = run.pack; if (taught) bits.push(`You finished the “${idea(taught.k).name}” lesson.`); if (played) bits.push(run.win ? 'You won your game.' : 'You lost your game.'); if (kept) bits.push(`You'll see the key moment${kept > 1 ? 's' : ''} again in tomorrow's review.`); if (set) bits.push(`You got ${set[0]} of ${set[0] + set[1]} right on the first try.${set[1] ? " You'll see the ones you missed again tomorrow." : ''}`); if (!bits.length) bits.push("That's all of them.");
-  say(bits.join(' '), 'glad'); acts(['Home', leave, 1], ...(again ? [['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]] : set ? [['More puzzles', () => puzzles(again0)]] : [])); 
+  say(bits.join(' '), 'glad'); acts(['Home', quit, 1], ...(again ? [['Play another game', () => begin({ kind: 'extra', i: 0, q: [{ t: again, ph: 2 }] })]] : set ? [['More puzzles', () => puzzles(again0)]] : [])); 
   run = null; keepRun();
 }
-function leave() { tok++; tap = null; $('work').hidden = true; $('home').hidden = false; document.body.classList.remove('working'); view(); home(); scrollTo(0, 0); }
+function leave() { tok++; tap = null; film(); $('work').hidden = true; $('home').hidden = false; document.body.classList.remove('working'); view(); home(); scrollTo(0, 0); }
 
 /* ---- Home ---- */
 function syncText() {
@@ -552,12 +581,12 @@ function figure(i) {
 }
 function goban(b, { ring = [], mark = [] } = {}) {
   const X = p => 34 + (p % 9) * 36, Y = p => 34 + ((p / 9) | 0) * 36; let h = '<rect x="14" y="14" width="328" height="328" fill="var(--goban-wood)" stroke="var(--goban-wood-edge)"/>';
-  for (let i = 0; i < 9; i++) { const c = 34 + i * 36; h += `<path d="M34 ${c}H322M${c} 34V322" stroke="var(--goban-grid)" stroke-width=".9" stroke-linecap="square"/><text x="${c}" y="9" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="6" y="${c + 3}" text-anchor="middle">${9 - i}</text>`; }
+  for (let i = 0; i < 9; i++) { const c = 34 + i * 36; h += `<path d="M34 ${c}H322M${c} 34V322" stroke="var(--goban-grid)" stroke-width=".9" stroke-linecap="square"/><text x="${c}" y="354" text-anchor="middle">${'ABCDEFGHJ'[i]}</text><text x="6" y="${c + 3}" text-anchor="middle">${9 - i}</text>`; }
   for (const p of [20, 24, 40, 56, 60]) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="2.6" fill="var(--goban-grid)"/>`;
   b.forEach((c, p) => { if (c) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="15.5" fill="var(--stone-${c === B ? 'black' : 'white'})" stroke="var(--stone-${c === B ? 'black' : 'white'}-rim)"/>`; });
   for (const p of ring) h += `<circle cx="${X(p)}" cy="${Y(p)}" r="8.5" fill="none" stroke="${inv(b[p])}" stroke-width="2.4"/>`;
   for (const p of mark) h += `<rect x="${X(p) - 5}" y="${Y(p) - 5}" width="10" height="10" fill="var(--fig-mark)"/>`;
-  return `<svg viewBox="0 0 356 356" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
+  return `<svg viewBox="0 12 344 346" role="img" aria-label="Go diagram on a 9 by 9 board">${h}</svg>`;
 }
 function stats() {
   const f = fullGames(), a = atariGames(), c = fiveGames(), w = l => l.filter(g => g.win).length, ok = S.tries.filter(t => t.ok).length;
@@ -579,7 +608,8 @@ function home() {
   $('hello').textContent = run ? "You stopped partway through. It's all still here." : (d ? `You have ${plural(d, 'position')} to review first. ` : '') + `${n ? 'A short lesson with a few problems' : 'A few problems on the things you find hardest'}, then ${{ game: 'a quick game of Atari Go. It takes about ten minutes.', five: 'a game of Capture Five. It takes about fifteen minutes.', full: 'a full 9×9 game with the coach. It takes about twenty-five minutes.' }[sessionGame()]}`;
   $('stages').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), num = L.filter(i => S.ideas[i.k]).length;
     return `<section><div class="gx-stage-header"><h2 class="gx-h2">Stage ${s + 1}: ${title}</h2><span class="gx-kicker gx-num">${num} / ${L.length} finished</span></div><div class="gx-stage-grid">${L.map((i, x) => { const st = S.ideas[i.k] ? 'done' : i === n ? 'active' : 'open'; return `<button type="button" class="gx-lesson-cell" data-k="${i.k}"><span class="cell-top"><span class="gx-kicker gx-num">0${x + 1}</span><span class="gx-stone-dot gx-stone-dot--${st}" role="img" aria-label="${{ done: 'Finished', active: 'Next', open: 'Not started' }[st]}"></span></span><span><span class="gx-lesson-title">${i.name}</span><span class="gx-lesson-desc">${i.short}.</span></span></button>`; }).join('')}</div></section>`; }).join('');
-  $('topics').innerHTML = IDEAS.map(i => { const t = topic(i.k), weak = t.n > 3 && t.rate < .6; return `<button type="button" class="topic" data-k="${i.k}"><span class="gx-lesson-title">${i.name}</span><span class="topic-note">${weak ? 'Needs work' : ''}</span><span class="gx-num topic-num">${t.solved} / ${t.all}</span></button>`; }).join('');
+  const row = i => { const t = topic(i.k), weak = t.n > 3 && t.rate < .6; return `<button type="button" class="topic" data-k="${i.k}"><span class="gx-lesson-title">${i.name}</span><span class="topic-note">${weak ? 'Needs work' : ''}</span><span class="gx-num topic-num">${t.solved} / ${t.all}</span></button>`; };
+  $('topics').innerHTML = STAGES.map((title, s) => { const L = IDEAS.filter(i => (i.s || 1) === s + 1), sum = f => L.reduce((n, i) => n + topic(i.k)[f], 0); return `<section><div class="gx-stage-header"><h2 class="gx-h2">${title}</h2><span class="gx-kicker gx-num">${sum('solved')} / ${sum('all')} solved</span></div><div class="topics">${L.map(row).join('')}</div></section>`; }).join('');
   const five = fiveLevel(), fv = fiveGames(); $('cvsay').textContent = `Level ${five} of 9. ${G.LEVELS[five].say}.`; $('cv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < five ? 'on' : ''}"></i>`).join('');
   $('lvsay').textContent = `Level ${l} of 9. ${G.LEVELS[l].say}.`; $('lv').innerHTML = Array.from({ length: 9 }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('');
   $('lvnote').textContent = 'The first player to capture anything wins. A game takes a few minutes.';
@@ -596,9 +626,12 @@ async function start() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (valid(o)) S = merge(fresh(), o); } catch {}
   try { run = JSON.parse(localStorage.getItem(KEY + '-run')); if (!run?.q) run = null; } catch {}
   view(); home(); $('today').disabled = true;
-  addEventListener('hashchange', () => { if (!$('work').hidden) leave(); else view(); scrollTo(0, 0); });
-  for (const l of document.querySelectorAll('[data-view]')) l.addEventListener('click', () => { if (!$('work').hidden) leave(); });
-  try { PROB = await (await fetch('problems.json')).json(); } catch { $('notice').hidden = false; $('notice').textContent = "The problems didn't load. Check your connection and reload the page."; return; }
+  addEventListener('popstate', () => { const open = !$('work').hidden; if (!opened()) { if (open) leave(); } else if (!open) run && PROB.length ? begin(run) : mark(false); });
+  addEventListener('hashchange', () => { view(); if (opened()) return; if (!$('work').hidden) leave(); scrollTo(0, 0); });
+  for (const l of document.querySelectorAll('[data-view]')) l.addEventListener('click', () => { if (!$('work').hidden) { leave(); mark(false); } });
+  $('skip').onclick = e => { e.preventDefault(); ($('work').hidden ? $('home') : $('board')).focus(); };
+  if (opened() && run) $('home').hidden = true;
+  try { PROB = await (await fetch('problems.json')).json(); } catch { $('home').hidden = $('notice').hidden = false; $('notice').textContent = "The problems didn't load. Check your connection and reload the page."; return; }
   byId = Object.fromEntries(PROB.map(q => [q.id, q])); $('today').disabled = false; home();
   $('today').onclick = () => run ? begin(run) : today();
   $('mixed').onclick = () => replaceRun(() => puzzles());
@@ -608,7 +641,7 @@ async function start() {
   $('playfull').onclick = () => run?.g?.f ? begin(run) : replaceRun(() => begin({ kind: 'extra', i: 0, q: [{ t: 'full', ph: 2 }] }));
   $('revnow').onclick = () => replaceRun(() => begin({ kind: 'extra', i: 0, q: due().slice(0, 10).map(id => ({ t: 'puz', id, ph: 0 })) }));
   $('stages').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) replaceRun(() => begin({ kind: 'extra', i: 0, q: S.ideas[k] ? unseen(k, 5).map(id => ({ t: 'puz', id, ph: 1 })) : learn(idea(k)) })); };
-  $('quit').onclick = leave;
+  $('quit').onclick = quit;
   const B0 = $('board'), pt = e => { const r = B0.getBoundingClientRect(), f = v => Math.round((v * 100 - 8) / 10.5), x = f((e.clientX - r.left) / r.width), y = f((e.clientY - r.top) / r.height * 1.02); return x >= 0 && y >= 0 && x < 9 && y < 9 ? y * 9 + x : -1; };
   let down = false; const g = p => { if (p !== ghost) { ghost = p; draw(); } };
   B0.onpointerdown = e => { if (!tap) return; down = true; showCur = false; try { B0.setPointerCapture(e.pointerId); } catch {} g(pt(e)); };
@@ -616,12 +649,15 @@ async function start() {
   B0.onpointerup = e => { const p = down ? pt(e) : -1; down = false; g(-1); if (p >= 0) tap?.(p); };
   B0.onpointercancel = B0.onpointerleave = () => { if (!down) g(-1); };
   B0.onblur = () => { showCur = false; draw(); }; B0.onfocus = () => { if (!down && B0.matches(':focus-visible')) { showCur = true; draw(); } };
-  B0.onkeydown = e => { const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); $('say').textContent = `${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`; e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
+  $('fback').onclick = () => reel?.step(-1); $('fon').onclick = () => reel?.step(1); $('fplay').onclick = () => reel?.toggle();
+  document.addEventListener('keydown', e => { if (!reel || $('film').hidden || e.ctrlKey || e.metaKey || e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.preventDefault(); reel.step(e.key === 'ArrowLeft' ? -1 : 1); });
+  B0.onkeydown = e => { if (reel && !$('film').hidden) return; const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (m) { const c = v => Math.max(0, Math.min(8, v)); cur = c(((cur / 9) | 0) + m[1]) * 9 + c(cur % 9 + m[0]); showCur = true; draw(); aside(`${name(cur)}: ${['empty', 'black stone', 'white stone'][V.b[cur]]}`); e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showCur = true; tap?.(cur); } };
   $('bcopy').onclick = async () => { const t = JSON.stringify(S); $('code').value = t; try { await navigator.clipboard.writeText(t); $('bmsg').textContent = "Copied. Paste it somewhere safe."; } catch { $('code').select(); $('bmsg').textContent = "Couldn't copy it automatically. Your backup is in the box above."; } };
   $('brest').onclick = () => { let o = null; try { o = JSON.parse($('code').value); } catch {} if (!valid(o)) return $('bmsg').textContent = "That isn't a Goxira backup."; S = merge(S, o); save(); home(); $('bmsg').textContent = 'Restored.'; };
   const wipeTwice = twice(); $('wipe').onclick = () => { if (!wipeTwice(() => { $('bmsg').textContent = "This deletes all your progress, including on synced devices. Tap again to go ahead."; })) return; S = { ...fresh(), since: Date.now() }; run = null; keepRun(); save(); home(); $('bmsg').textContent = "All your progress has been deleted."; };
+  if (opened()) run ? begin(run) : mark(false);
   window.claude?.hot?.snapshot?.(() => ({ open: !$('work').hidden }));
-  const reopen = d => { if (d?.open && run) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
+  const reopen = d => { if (d?.open && run && $('work').hidden) begin(run); }; window.claude?.hot?.ready ? window.claude.hot.ready(reopen) : reopen(window.claude?.hot?.data);
   connect();
 }
 start();
