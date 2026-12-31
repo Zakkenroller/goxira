@@ -16,6 +16,7 @@ Everything runs in the browser. There is no engine server, database, login or pa
 - **Capture Five:** first to capture five stones wins, a step between Atari Go and a full game
 - **Full 9×9 games:** a small KataGo network running in the page, nine levels, a counted score, and a coach that warns about bad moves, gives hints and shows who controls what
 - **Key moments:** up to three mistakes from each game are replayed, explained and brought back for review
+- **Replays:** anything the app plays out runs slowly, and can be paused or stepped back and forth, with a comment on each move
 
 ## Run it on your computer
 
@@ -38,7 +39,7 @@ npm test
 | `site/engine/` | KataGo network and engine, built by `tools/build-engine.mjs` |
 | `functions/sync.mjs` | Sync between devices |
 | `tools/` | Local server and the scripts that made the problems, levels and engine |
-| `docs/developer-notes.md` | Project rules, things that break easily, and what comes next |
+| `CLAUDE.md` | Project rules, things that break easily, and what comes next |
 | `docs/2026-first-version/` | Plan and requirements of the first version |
 
 ## Syncing
